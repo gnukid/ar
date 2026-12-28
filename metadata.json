@@ -1,0 +1,10 @@
+{
+  "name": "AuraNav Marine Pilot",
+  "description": "A modern marine navigation and auto-piloting application that provides real-time chart plotting, vessel traffic information, and AI-powered route analysis to enhance safety and efficiency on the water. Designed for recreational boaters and professional mariners alike.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
