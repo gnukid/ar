@@ -30,7 +30,8 @@ interface MarineGoogleMapProps {
   onMapClick: () => void;
 }
 
-const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+const BUILD_TIME_GOOGLE_MAPS_API_KEY =
+  (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
 
 const OwnShipAdvancedMarker: React.FC<{ ownShip: OwnShipData }> = ({ ownShip }) => {
   const [markerRef, marker] = useAdvancedMarkerRef();
@@ -396,7 +397,48 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
 };
 
 const MarineGoogleMap: React.FC<MarineGoogleMapProps> = (props) => {
-  if (!GOOGLE_MAPS_API_KEY) {
+  const [apiKey, setApiKey] = useState<string>(BUILD_TIME_GOOGLE_MAPS_API_KEY);
+  const [isLoadingConfig, setIsLoadingConfig] = useState<boolean>(!BUILD_TIME_GOOGLE_MAPS_API_KEY);
+
+  useEffect(() => {
+    if (BUILD_TIME_GOOGLE_MAPS_API_KEY) {
+      return;
+    }
+
+    let cancelled = false;
+    fetch('/api/config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { googleMapsApiKey?: unknown } | null) => {
+        if (cancelled) return;
+        const runtimeKey = typeof data?.googleMapsApiKey === 'string' ? data.googleMapsApiKey.trim() : '';
+        if (runtimeKey) {
+          setApiKey(runtimeKey);
+        }
+      })
+      .catch(() => {
+        // Leave apiKey empty so the unconfigured fallback renders cleanly
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingConfig(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (isLoadingConfig) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-6 text-center">
+        <i className="fas fa-spinner fa-spin text-3xl text-cyan-400 mb-3"></i>
+        <p className="text-sm text-gray-400">Connecting to Google Maps...</p>
+      </div>
+    );
+  }
+
+  if (!apiKey) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-6 text-center">
         <i className="fas fa-map text-4xl text-cyan-400 mb-3"></i>
@@ -411,7 +453,7 @@ const MarineGoogleMap: React.FC<MarineGoogleMapProps> = (props) => {
   return (
     <div className="w-full h-full relative">
       <APIProvider
-        apiKey={GOOGLE_MAPS_API_KEY}
+        apiKey={apiKey}
         libraries={['marker']}
         language="en"
         region="US"

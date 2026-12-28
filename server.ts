@@ -142,6 +142,16 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
+  app.get('/api/config', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      googleMapsApiKey:
+        process.env.VITE_GOOGLE_MAPS_API_KEY?.trim() ||
+        process.env.GOOGLE_MAPS_API_KEY?.trim() ||
+        '',
+    });
+  });
+
   app.post('/api/gemini/route-advice', async (req: Request, res: Response) => {
     const rawWaypoints = req.body?.waypoints;
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import './index.css';
 import App from './App';
 
 (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
