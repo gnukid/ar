@@ -3,7 +3,9 @@ import type { User } from 'firebase/auth';
 import { NavigationContext } from '../App';
 import {
   CitizenScienceObservation,
+  ObservationCategory,
   SheetTabInfo,
+  SpeciesAiSuggestion,
   SpreadsheetSummary,
 } from '../types';
 import {
@@ -25,34 +27,27 @@ import {
   WorkspaceApiError,
   type SpreadsheetMetadata,
 } from '../services/googleSheetsService';
-
-const FAUNA_TYPES = [
-  'Whale',
-  'Dolphin / Porpoise',
-  'Sea Turtle',
-  'Shark',
-  'Ray / Manta',
-  'Pinniped (Seal / Sea Lion)',
-  'Seabird',
-  'Schooling Fish',
-  'Jellyfish / Invertebrate',
-  'Coral / Benthic',
-  'Other',
-];
-
-const FAUNA_ACTIONS = [
-  'Traveling',
-  'Feeding',
-  'Breaching / Surface Active',
-  'Resting / Logging',
-  'Socializing / Mating',
-  'Mother & Calf / Nursing',
-  'Bow-Riding',
-  'Diving / Fluking',
-  'Entangled / Distressed',
-  'Stranded',
-  'Other',
-];
+import {
+  deleteOfflinePhotoBlob,
+  getOfflinePhotoBlob,
+  saveOfflinePhotoBlob,
+} from '../services/offlineStore';
+import { identifySpeciesFromPhoto } from '../services/geminiService';
+import {
+  exportObservationsCSV,
+  exportObservationsGeoJSON,
+  exportObservationsGPX,
+  exportObservationsINaturalistCSV,
+} from '../services/exportService';
+import {
+  BAJA_SPECIES_PRESETS,
+  FAUNA_ACTIONS,
+  FLORA_PHENOLOGY,
+  HABITAT_OPTIONS,
+  LIFE_STAGE_OPTIONS,
+  OBSERVATION_CATEGORIES,
+  TAXON_GROUPS_BY_CATEGORY,
+} from '../data/bajaSurData';
 
 const CREW_DEFAULTS_KEY = 'auranav_citizen_science_crew_defaults';
 const LAST_SHEET_ID_KEY = 'auranav_citizen_science_sheet_id';
@@ -94,21 +89,22 @@ function formatLocalDateTimeInput(date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-const GoogleSignInButton: React.FC<{ onClick: () => void; disabled?: boolean }> = ({
+const GoogleSignInButton: React.FC<{ onClick: () => void; disabled?: boolean; label?: string }> = ({
   onClick,
   disabled,
+  label = 'Sign in with Google',
 }) => (
   <button
     type="button"
     onClick={onClick}
     disabled={disabled}
-    className="inline-flex items-center justify-center gap-3 bg-white hover:bg-gray-100 active:bg-gray-200 text-gray-800 font-medium text-sm px-5 py-2.5 rounded-md border border-gray-300 shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+    className="inline-flex items-center justify-center gap-2.5 bg-white hover:bg-gray-100 active:bg-gray-200 text-gray-800 font-medium text-xs sm:text-sm px-4 py-2 rounded-md border border-gray-300 shadow-sm transition-colors disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
   >
     <svg
       version="1.1"
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 48 48"
-      className="w-5 h-5 block shrink-0"
+      className="w-4 h-4 block shrink-0"
       aria-hidden="true"
     >
       <path
@@ -129,13 +125,25 @@ const GoogleSignInButton: React.FC<{ onClick: () => void; disabled?: boolean }> 
       />
       <path fill="none" d="M0 0h48v48H0z" />
     </svg>
-    <span>{disabled ? 'Signing in...' : 'Sign in with Google'}</span>
+    <span>{disabled ? 'Signing in...' : label}</span>
   </button>
 );
 
 const CitizenSciencePanel: React.FC = () => {
   const navData = useContext(NavigationContext);
   const ownShip = navData?.ownShip;
+  const operationMode = navData?.operationMode ?? 'marine';
+  const language = navData?.language ?? 'en';
+  const isOnline = navData?.isOnline ?? true;
+  const weather = navData?.weather;
+  const localSightings = navData?.localSightings ?? [];
+  const syncedSightings = navData?.syncedSightings ?? [];
+  const allSightings = navData?.allSightings ?? [];
+  const setSyncedSightings = navData?.setSyncedSightings;
+  const upsertLocalSighting = navData?.upsertLocalSighting;
+  const removeLocalSighting = navData?.removeLocalSighting;
+
+  const isEs = language === 'es';
 
   // --- AUTH STATE ---
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
@@ -149,14 +157,13 @@ const CitizenSciencePanel: React.FC = () => {
   const [spreadsheets, setSpreadsheets] = useState<SpreadsheetSummary[]>([]);
   const [isLoadingSheetsList, setIsLoadingSheetsList] = useState(false);
   const [sheetInput, setSheetInput] = useState('');
-  const [newSheetTitle, setNewSheetTitle] = useState('AuraNav Citizen Science Marine Sightings');
+  const [newSheetTitle, setNewSheetTitle] = useState('AuraNav Baja Sur Citizen Science Log');
   const [showCreateSheetInput, setShowCreateSheetInput] = useState(false);
 
   const [activeSpreadsheet, setActiveSpreadsheet] = useState<SpreadsheetMetadata | null>(null);
   const [activeSheetTab, setActiveSheetTab] = useState<SheetTabInfo | null>(null);
   const [hasHeaderRow, setHasHeaderRow] = useState(true);
 
-  const [observations, setObservations] = useState<CitizenScienceObservation[]>([]);
   const [isLoadingObservations, setIsLoadingObservations] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -168,13 +175,28 @@ const CitizenSciencePanel: React.FC = () => {
   // --- FORM STATE ---
   const crewDefaults = useMemo(() => loadCrewDefaults(), []);
   const [editingRowNumber, setEditingRowNumber] = useState<number | null>(null);
+  const [editingLocalId, setEditingLocalId] = useState<string | null>(null);
+
+  const defaultCategory: ObservationCategory =
+    operationMode === 'land' ? 'terrestrial_flora' : 'marine_fauna';
+
+  const [category, setCategory] = useState<ObservationCategory>(defaultCategory);
   const [timestamp, setTimestamp] = useState<string>(() => formatLocalDateTimeInput());
-  const [faunaType, setFaunaType] = useState<string>(FAUNA_TYPES[0]);
+  const [faunaType, setFaunaType] = useState<string>(TAXON_GROUPS_BY_CATEGORY[defaultCategory][0]);
   const [customFaunaType, setCustomFaunaType] = useState<string>('');
   const [identification, setIdentification] = useState<string>('');
-  const [action, setAction] = useState<string>(FAUNA_ACTIONS[0]);
+  const [scientificName, setScientificName] = useState<string>('');
+  const [count, setCount] = useState<number>(1);
+  const [action, setAction] = useState<string>(
+    defaultCategory.includes('flora') ? FLORA_PHENOLOGY[0] : FAUNA_ACTIONS[0]
+  );
   const [customAction, setCustomAction] = useState<string>('');
+  const [habitat, setHabitat] = useState<string>(
+    operationMode === 'land' ? 'Sarcocaulescent Desert Scrub' : 'Open Pelagic Water'
+  );
+  const [lifeStageOrCondition, setLifeStageOrCondition] = useState<string>(LIFE_STAGE_OPTIONS[0]);
   const [notes, setNotes] = useState<string>('');
+  const [attachWeatherStamp, setAttachWeatherStamp] = useState<boolean>(true);
   const [latInput, setLatInput] = useState<string>(() => (ownShip ? ownShip.lat.toFixed(6) : ''));
   const [lonInput, setLonInput] = useState<string>(() => (ownShip ? ownShip.lon.toFixed(6) : ''));
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
@@ -188,13 +210,33 @@ const CitizenSciencePanel: React.FC = () => {
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string>('');
   const [existingPhotoFileName, setExistingPhotoFileName] = useState<string>('');
+  const [existingLocalPhotoKey, setExistingLocalPhotoKey] = useState<string | undefined>(undefined);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // --- AI VISION PHOTO ID STATE ---
+  const [isIdentifyingPhoto, setIsIdentifyingPhoto] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState<SpeciesAiSuggestion | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   // --- FILTER STATE ---
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [filterFaunaType, setFilterFaunaType] = useState<string>('ALL');
+  const [filterCategory, setFilterCategory] = useState<string>('ALL');
+  const [filterSyncStatus, setFilterSyncStatus] = useState<'ALL' | 'pending' | 'synced'>('ALL');
 
-  // Cleanup object URL for preview
+  const isFloraCategory = category === 'coastal_flora' || category === 'terrestrial_flora';
+  const groupOptions = TAXON_GROUPS_BY_CATEGORY[category];
+  const actionOptions = isFloraCategory ? FLORA_PHENOLOGY : FAUNA_ACTIONS;
+  const speciesPresetsForCategory = useMemo(
+    () => BAJA_SPECIES_PRESETS.filter((sp) => sp.category === category),
+    [category]
+  );
+
+  const pendingLocalSightings = useMemo(
+    () => localSightings.filter((o) => o.syncStatus !== 'synced'),
+    [localSightings]
+  );
+
+  // Cleanup preview blob URL
   useEffect(() => {
     return () => {
       if (photoPreviewUrl) {
@@ -234,12 +276,56 @@ const CitizenSciencePanel: React.FC = () => {
     return unsubscribe;
   }, []);
 
+  const handleCategorySwitch = (nextCat: ObservationCategory) => {
+    setCategory(nextCat);
+    const nextGroups = TAXON_GROUPS_BY_CATEGORY[nextCat];
+    if (!nextGroups.includes(faunaType)) {
+      setFaunaType(nextGroups[0]);
+      setCustomFaunaType('');
+    }
+    const nextActions =
+      nextCat === 'coastal_flora' || nextCat === 'terrestrial_flora'
+        ? FLORA_PHENOLOGY
+        : FAUNA_ACTIONS;
+    if (!nextActions.includes(action)) {
+      setAction(nextActions[0]);
+      setCustomAction('');
+    }
+  };
+
+  const handleSelectSpeciesPreset = (presetScientific: string) => {
+    if (!presetScientific) return;
+    const preset = BAJA_SPECIES_PRESETS.find((p) => p.scientificName === presetScientific);
+    if (!preset) return;
+    setCategory(preset.category);
+    setFaunaType(preset.group);
+    setCustomFaunaType('');
+    setIdentification(isEs ? preset.nameEs : preset.nameEn);
+    setScientificName(preset.scientificName);
+  };
+
+  const buildWeatherSnapshotString = (): string => {
+    if (!attachWeatherStamp || !weather) return '';
+    const parts: string[] = [];
+    if (weather.conditionLabel) parts.push(weather.conditionLabel);
+    if (weather.temperatureC != null) parts.push(`${weather.temperatureC.toFixed(0)}°C`);
+    parts.push(`Wind ${weather.windSpeed.toFixed(0)}kn @ ${weather.windDirection.toFixed(0)}°`);
+    if (operationMode === 'marine' && weather.waveHeightM != null) {
+      parts.push(`Swell ${weather.waveHeightM.toFixed(1)}m`);
+    }
+    return parts.join(' · ');
+  };
+
   const handleApiError = (err: unknown, fallbackMessage: string) => {
     if (err instanceof WorkspaceApiError && err.status === 401) {
       clearAccessToken();
       setToken(null);
       setNeedsAuth(true);
-      setAuthNotice('Your Google session expired. Please sign in again to continue.');
+      setAuthNotice(
+        isEs
+          ? 'Tu sesión de Google expiró. Inicia sesión nuevamente para sincronizar.'
+          : 'Your Google session expired. Please sign in again to continue syncing.'
+      );
       return;
     }
     const message = err instanceof Error ? err.message : fallbackMessage;
@@ -255,11 +341,11 @@ const CitizenSciencePanel: React.FC = () => {
     setWorkspaceError(null);
     try {
       const result = await fetchObservations(accessToken, spreadsheetId, tab.title);
-      setObservations(result.observations);
+      setSyncedSightings?.(result.observations);
       setHasHeaderRow(result.hasHeaderRow);
     } catch (err) {
       handleApiError(err, 'Unable to read sightings from this sheet tab.');
-      setObservations([]);
+      setSyncedSightings?.([]);
     } finally {
       setIsLoadingObservations(false);
     }
@@ -285,7 +371,12 @@ const CitizenSciencePanel: React.FC = () => {
       }
       await loadObservationsForTab(accessToken, meta.spreadsheetId, firstTab);
     } catch (err) {
-      handleApiError(err, 'Could not connect to that Google Sheet. Verify the ID and access permissions.');
+      handleApiError(
+        err,
+        isEs
+          ? 'No se pudo abrir esa hoja. Con permisos privados (drive.file), AuraNav solo puede acceder a hojas creadas con "Nueva Hoja" dentro de AuraNav.'
+          : 'Could not open that sheet. For privacy (drive.file), AuraNav can only access spreadsheets created with "New Sheet" inside AuraNav.'
+      );
     } finally {
       setIsLoadingObservations(false);
     }
@@ -316,10 +407,10 @@ const CitizenSciencePanel: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!needsAuth && token) {
+    if (!needsAuth && token && isOnline) {
       void loadDriveSpreadsheets(token);
     }
-  }, [needsAuth, token]);
+  }, [needsAuth, token, isOnline]);
 
   const handleLogin = async () => {
     setIsLoggingIn(true);
@@ -351,7 +442,7 @@ const CitizenSciencePanel: React.FC = () => {
     setNeedsAuth(true);
     setActiveSpreadsheet(null);
     setActiveSheetTab(null);
-    setObservations([]);
+    setSyncedSightings?.([]);
     setSpreadsheets([]);
     setStatusBanner(null);
     setWorkspaceError(null);
@@ -360,12 +451,16 @@ const CitizenSciencePanel: React.FC = () => {
   // --- GPS CAPTURE HELPERS ---
   const captureShipGps = () => {
     if (!ownShip) {
-      setGpsStatus('Vessel GPS telemetry unavailable.');
+      setGpsStatus('Navigation GPS telemetry unavailable.');
       return;
     }
     setLatInput(ownShip.lat.toFixed(6));
     setLonInput(ownShip.lon.toFixed(6));
-    setGpsStatus('Captured live vessel GPS position.');
+    setGpsStatus(
+      isEs
+        ? `Posición GPS capturada (${ownShip.gpsSource === 'live' ? 'Real' : 'Simulación'}).`
+        : `Captured ${ownShip.gpsSource === 'live' ? 'live' : 'simulated'} GPS position.`
+    );
   };
 
   const captureBrowserGps = () => {
@@ -373,21 +468,21 @@ const CitizenSciencePanel: React.FC = () => {
       setGpsStatus('Browser geolocation is not supported on this device.');
       return;
     }
-    setGpsStatus('Acquiring device GPS fix...');
+    setGpsStatus(isEs ? 'Adquiriendo señal GPS...' : 'Acquiring device GPS fix...');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLatInput(pos.coords.latitude.toFixed(6));
         setLonInput(pos.coords.longitude.toFixed(6));
-        setGpsStatus(`Captured device GPS (±${Math.round(pos.coords.accuracy)}m).`);
+        setGpsStatus(`Device GPS (±${Math.round(pos.coords.accuracy)}m).`);
       },
       () => {
-        setGpsStatus('Could not access device GPS. Using vessel or manual coordinates.');
+        setGpsStatus('Could not access device GPS. Using current coordinates.');
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
 
-  // --- PHOTO HANDLERS ---
+  // --- PHOTO & AI ID HANDLERS ---
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -404,6 +499,8 @@ const CitizenSciencePanel: React.FC = () => {
     }
     setPhotoFile(file);
     setPhotoPreviewUrl(URL.createObjectURL(file));
+    setAiSuggestion(null);
+    setAiError(null);
     setStatusBanner(null);
   };
 
@@ -415,18 +512,84 @@ const CitizenSciencePanel: React.FC = () => {
     setPhotoPreviewUrl(null);
     setExistingPhotoUrl('');
     setExistingPhotoFileName('');
+    setExistingLocalPhotoKey(undefined);
+    setAiSuggestion(null);
+    setAiError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
   };
 
+  const handleIdentifyWithAI = async () => {
+    if (!photoFile) return;
+    if (!isOnline) {
+      setAiError(
+        isEs
+          ? 'La identificación por IA requiere conexión a internet. Guarda tu borrador sin conexión.'
+          : 'AI photo identification requires an internet connection. Save offline and verify later.'
+      );
+      return;
+    }
+    setIsIdentifyingPhoto(true);
+    setAiError(null);
+    setAiSuggestion(null);
+    try {
+      const latNum = latInput.trim() !== '' ? Number(latInput) : null;
+      const lonNum = lonInput.trim() !== '' ? Number(lonInput) : null;
+      const suggestion = await identifySpeciesFromPhoto(photoFile, operationMode, language, {
+        lat: latNum !== null && Number.isFinite(latNum) ? latNum : null,
+        lon: lonNum !== null && Number.isFinite(lonNum) ? lonNum : null,
+      });
+      setAiSuggestion(suggestion);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Unable to identify photo.');
+    } finally {
+      setIsIdentifyingPhoto(false);
+    }
+  };
+
+  const applyAiSuggestion = () => {
+    if (!aiSuggestion) return;
+    setCategory(aiSuggestion.category);
+    const groups = TAXON_GROUPS_BY_CATEGORY[aiSuggestion.category];
+    if (groups.includes(aiSuggestion.group)) {
+      setFaunaType(aiSuggestion.group);
+      setCustomFaunaType('');
+    } else {
+      setFaunaType('Other');
+      setCustomFaunaType(aiSuggestion.group);
+    }
+    setIdentification(isEs ? aiSuggestion.commonNameEs : aiSuggestion.commonNameEn);
+    setScientificName(aiSuggestion.scientificName);
+
+    const actions =
+      aiSuggestion.category === 'coastal_flora' || aiSuggestion.category === 'terrestrial_flora'
+        ? FLORA_PHENOLOGY
+        : FAUNA_ACTIONS;
+    if (actions.includes(aiSuggestion.suggestedActionOrPhenology)) {
+      setAction(aiSuggestion.suggestedActionOrPhenology);
+      setCustomAction('');
+    } else if (aiSuggestion.suggestedActionOrPhenology) {
+      setAction('Other');
+      setCustomAction(aiSuggestion.suggestedActionOrPhenology);
+    }
+
+    if (!notes.trim() && aiSuggestion.bcsNotes) {
+      setNotes(aiSuggestion.bcsNotes);
+    }
+    setAiSuggestion(null);
+  };
+
   const resetObservationForm = () => {
     setEditingRowNumber(null);
+    setEditingLocalId(null);
     setTimestamp(formatLocalDateTimeInput());
-    setFaunaType(FAUNA_TYPES[0]);
+    setFaunaType(TAXON_GROUPS_BY_CATEGORY[category][0]);
     setCustomFaunaType('');
     setIdentification('');
-    setAction(FAUNA_ACTIONS[0]);
+    setScientificName('');
+    setCount(1);
+    setAction(isFloraCategory ? FLORA_PHENOLOGY[0] : FAUNA_ACTIONS[0]);
     setCustomAction('');
     setNotes('');
     if (ownShip) {
@@ -438,11 +601,20 @@ const CitizenSciencePanel: React.FC = () => {
   };
 
   const startEditObservation = (obs: CitizenScienceObservation) => {
-    if (!obs.rowNumber) return;
-    setEditingRowNumber(obs.rowNumber);
+    if (obs.syncStatus === 'synced' && obs.rowNumber) {
+      setEditingRowNumber(obs.rowNumber);
+      setEditingLocalId(null);
+    } else {
+      setEditingRowNumber(null);
+      setEditingLocalId(obs.id);
+    }
+
+    const cat = obs.category || 'marine_fauna';
+    setCategory(cat);
     setTimestamp(obs.timestamp || formatLocalDateTimeInput());
 
-    if (FAUNA_TYPES.includes(obs.faunaType)) {
+    const validGroups = TAXON_GROUPS_BY_CATEGORY[cat];
+    if (validGroups.includes(obs.faunaType)) {
       setFaunaType(obs.faunaType);
       setCustomFaunaType('');
     } else {
@@ -451,8 +623,12 @@ const CitizenSciencePanel: React.FC = () => {
     }
 
     setIdentification(obs.identification);
+    setScientificName(obs.scientificName || '');
+    setCount(obs.count || 1);
 
-    if (FAUNA_ACTIONS.includes(obs.action)) {
+    const validActions =
+      cat === 'coastal_flora' || cat === 'terrestrial_flora' ? FLORA_PHENOLOGY : FAUNA_ACTIONS;
+    if (validActions.includes(obs.action)) {
       setAction(obs.action);
       setCustomAction('');
     } else {
@@ -460,6 +636,8 @@ const CitizenSciencePanel: React.FC = () => {
       setCustomAction(obs.action);
     }
 
+    if (obs.habitat) setHabitat(obs.habitat);
+    if (obs.lifeStageOrCondition) setLifeStageOrCondition(obs.lifeStageOrCondition);
     setNotes(obs.notes);
     setLatInput(obs.lat !== null ? obs.lat.toFixed(6) : '');
     setLonInput(obs.lon !== null ? obs.lon.toFixed(6) : '');
@@ -467,6 +645,7 @@ const CitizenSciencePanel: React.FC = () => {
     setBoatName(obs.boatName || boatName);
     setCaptainName(obs.captainName || captainName);
     setGuideName(obs.guideName || guideName);
+
     setPhotoFile(null);
     if (photoPreviewUrl) {
       URL.revokeObjectURL(photoPreviewUrl);
@@ -474,22 +653,133 @@ const CitizenSciencePanel: React.FC = () => {
     }
     setExistingPhotoUrl(obs.photoUrl);
     setExistingPhotoFileName(obs.photoFileName);
+    setExistingLocalPhotoKey(obs.localPhotoBlobKey);
     setStatusBanner(null);
+  };
+
+  const validateAndBuildDraft = (): CitizenScienceObservation | null => {
+    const resolvedFaunaType = faunaType === 'Other' ? customFaunaType.trim() : faunaType;
+    const resolvedAction = action === 'Other' ? customAction.trim() : action;
+    const resolvedId = identification.trim();
+
+    if (!resolvedFaunaType) {
+      setStatusBanner({
+        type: 'error',
+        message: isEs ? 'Especifica el grupo taxonómico.' : 'Please specify the species group.',
+      });
+      return null;
+    }
+    if (!resolvedId) {
+      setStatusBanner({
+        type: 'error',
+        message: isEs ? 'Ingresa el nombre común o identificación.' : 'Please enter the species identification.',
+      });
+      return null;
+    }
+
+    const parsedLat = latInput.trim() !== '' ? Number(latInput) : null;
+    const parsedLon = lonInput.trim() !== '' ? Number(lonInput) : null;
+    if (
+      (parsedLat !== null && (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90)) ||
+      (parsedLon !== null && (!Number.isFinite(parsedLon) || parsedLon < -180 || parsedLon > 180))
+    ) {
+      setStatusBanner({
+        type: 'error',
+        message: 'Please enter valid WGS-84 coordinates (Lat -90..90, Lon -180..180).',
+      });
+      return null;
+    }
+
+    const id = editingLocalId || `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    return {
+      id,
+      rowNumber: editingRowNumber ?? undefined,
+      timestamp: timestamp.trim() || formatLocalDateTimeInput(),
+      category,
+      faunaType: resolvedFaunaType,
+      identification: resolvedId,
+      scientificName: scientificName.trim(),
+      count: Math.max(1, Math.round(Number(count) || 1)),
+      action: resolvedAction,
+      habitat,
+      lifeStageOrCondition,
+      notes: notes.trim(),
+      lat: parsedLat,
+      lon: parsedLon,
+      gpsCoordinates:
+        parsedLat !== null && parsedLon !== null
+          ? `${parsedLat.toFixed(6)}, ${parsedLon.toFixed(6)}`
+          : '',
+      observerName: observerName.trim(),
+      boatName: boatName.trim(),
+      captainName: captainName.trim(),
+      guideName: guideName.trim(),
+      photoUrl: existingPhotoUrl,
+      photoFileName: photoFile ? photoFile.name : existingPhotoFileName,
+      weatherSnapshot: buildWeatherSnapshotString(),
+      operationMode,
+      syncStatus: 'pending_sync',
+      localPhotoBlobKey: existingLocalPhotoKey,
+    };
+  };
+
+  // --- SAVE TO OFFLINE INDEXEDDB QUEUE (NO CLOUD REQUIRED) ---
+  const handleSaveOfflineDraft = async () => {
+    const draft = validateAndBuildDraft();
+    if (!draft || !upsertLocalSighting) return;
+
+    setIsSubmitting(true);
+    setStatusBanner(null);
+    try {
+      let photoKey = draft.localPhotoBlobKey;
+      if (photoFile) {
+        photoKey = `photo-${draft.id}`;
+        await saveOfflinePhotoBlob(photoKey, photoFile);
+      }
+
+      const finalObs: CitizenScienceObservation = {
+        ...draft,
+        localPhotoBlobKey: photoKey,
+        syncStatus: 'pending_sync',
+      };
+
+      await upsertLocalSighting(finalObs);
+      resetObservationForm();
+      setStatusBanner({
+        type: 'success',
+        message: isEs
+          ? 'Observación guardada en almacenamiento local sin conexión. Lista para exportar o sincronizar con Google Sheets.'
+          : 'Observation saved to offline field queue. Ready to export or sync to Google Sheets.',
+      });
+    } catch (err) {
+      setStatusBanner({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to save local observation.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // --- CREATE SPREADSHEET (WITH EXPLICIT CONFIRMATION) ---
   const requestCreateSpreadsheet = () => {
     if (!token) return;
-    const title = newSheetTitle.trim() || 'AuraNav Citizen Science Marine Sightings';
+    const title = newSheetTitle.trim() || 'AuraNav Baja Sur Citizen Science Log';
     setConfirmDialog({
-      title: 'Create New Google Sheet?',
-      description: 'This will create a new spreadsheet in your Google Drive with pre-configured Citizen Science observation columns.',
+      title: isEs ? '¿Crear nueva Hoja de Google?' : 'Create New Google Sheet?',
+      description: isEs
+        ? 'Se creará una nueva hoja de cálculo en tu Google Drive con las 20 columnas de Flora y Fauna de Baja California Sur.'
+        : 'This will create a new spreadsheet in your Google Drive with 20 pre-configured Flora & Fauna Citizen Science columns.',
       details: [
         { label: 'Spreadsheet Title', value: title },
         { label: 'Initial Tab', value: 'Sightings' },
-        { label: 'Columns', value: 'Timestamp, Fauna Type, Identification, Action, Notes, GPS, Observer, Boat, Captain, Guide, Photo' },
+        {
+          label: 'Schema',
+          value: 'Timestamp, Group, ID, Scientific Name, Category, Count, Behavior/Phenology, Habitat, Stage, GPS, Weather, Crew, Photo',
+        },
       ],
-      confirmLabel: 'Create Google Sheet',
+      confirmLabel: isEs ? 'Crear Hoja de Google' : 'Create Google Sheet',
       variant: 'primary',
       onConfirm: async () => {
         setIsSubmitting(true);
@@ -500,7 +790,7 @@ const CitizenSciencePanel: React.FC = () => {
           setActiveSpreadsheet(created);
           setActiveSheetTab(created.sheets[0]);
           setHasHeaderRow(true);
-          setObservations([]);
+          setSyncedSightings?.([]);
           setShowCreateSheetInput(false);
           setSpreadsheets((prev) => [
             {
@@ -529,70 +819,58 @@ const CitizenSciencePanel: React.FC = () => {
     });
   };
 
-  // --- SUBMIT / UPDATE SIGHTING (WITH EXPLICIT CONFIRMATION) ---
+  // --- SUBMIT / UPDATE DIRECTLY TO GOOGLE SHEET (WITH EXPLICIT CONFIRMATION) ---
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token || !activeSpreadsheet || !activeSheetTab) {
-      setStatusBanner({
-        type: 'error',
-        message: 'Please select or create a Google Sheet before saving an observation.',
-      });
+    const draft = validateAndBuildDraft();
+    if (!draft) return;
+
+    // If offline, signed out, or no Google Sheet selected (and not editing a synced row), save to offline queue
+    if (!isOnline || !token || !activeSpreadsheet || !activeSheetTab) {
+      if (editingRowNumber !== null) {
+        setStatusBanner({
+          type: 'error',
+          message: 'Connect to Google Sheets while online to update a synced spreadsheet row.',
+        });
+        return;
+      }
+      void handleSaveOfflineDraft();
       return;
     }
 
-    const resolvedFaunaType = faunaType === 'Other' ? customFaunaType.trim() : faunaType;
-    const resolvedAction = action === 'Other' ? customAction.trim() : action;
-    const resolvedId = identification.trim();
-
-    if (!resolvedFaunaType) {
-      setStatusBanner({ type: 'error', message: 'Please specify the fauna type.' });
-      return;
-    }
-    if (!resolvedId) {
-      setStatusBanner({ type: 'error', message: 'Please enter the fauna identification.' });
-      return;
-    }
-
-    const parsedLat = latInput.trim() !== '' ? Number(latInput) : null;
-    const parsedLon = lonInput.trim() !== '' ? Number(lonInput) : null;
-    if (
-      (parsedLat !== null && (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90)) ||
-      (parsedLon !== null && (!Number.isFinite(parsedLon) || parsedLon < -180 || parsedLon > 180))
-    ) {
-      setStatusBanner({ type: 'error', message: 'Please enter valid GPS coordinates (Lat -90..90, Lon -180..180).' });
-      return;
-    }
-
-    const gpsText =
-      parsedLat !== null && parsedLon !== null
-        ? `${parsedLat.toFixed(6)}, ${parsedLon.toFixed(6)}`
-        : 'Not recorded';
-
-    const isEditing = editingRowNumber !== null;
+    const isEditingSyncedRow = editingRowNumber !== null;
+    const catMeta = OBSERVATION_CATEGORIES.find((c) => c.id === draft.category);
 
     setConfirmDialog({
-      title: isEditing
+      title: isEditingSyncedRow
         ? `Update Sighting in Row ${editingRowNumber}?`
         : 'Log Sighting to Google Sheet?',
-      description: isEditing
+      description: isEditingSyncedRow
         ? `This will overwrite row ${editingRowNumber} in "${activeSpreadsheet.title}" (${activeSheetTab.title}).`
-        : `This will append a new observation row to "${activeSpreadsheet.title}" (${activeSheetTab.title})${
+        : `This will append a new Flora/Fauna row to "${activeSpreadsheet.title}" (${activeSheetTab.title})${
             photoFile ? ' and upload the attached photo to your Google Drive' : ''
           }.`,
       details: [
         { label: 'Target Sheet', value: `${activeSpreadsheet.title} → ${activeSheetTab.title}` },
-        { label: 'Fauna & ID', value: `${resolvedFaunaType} — ${resolvedId}` },
-        { label: 'Action', value: resolvedAction || 'Not specified' },
-        { label: 'GPS Location', value: gpsText },
-        { label: 'Observer / Boat', value: `${observerName || '—'} / ${boatName || '—'}` },
-        { label: 'Captain / Guide', value: `${captainName || '—'} / ${guideName || '—'}` },
+        {
+          label: 'Category & Species',
+          value: `${catMeta?.labelEn ?? draft.category} · ${draft.identification}${
+            draft.scientificName ? ` (${draft.scientificName})` : ''
+          } ×${draft.count}`,
+        },
+        { label: isFloraCategory ? 'Phenology' : 'Behavior', value: draft.action || '—' },
+        { label: 'GPS (WGS-84)', value: draft.gpsCoordinates || 'Not recorded' },
+        {
+          label: operationMode === 'land' ? 'Observer / Vehicle' : 'Observer / Vessel',
+          value: `${draft.observerName || '—'} / ${draft.boatName || '—'}`,
+        },
         ...(photoFile
           ? [{ label: 'Photo Upload', value: `${photoFile.name} (to Google Drive)` }]
           : existingPhotoFileName
             ? [{ label: 'Attached Photo', value: existingPhotoFileName }]
             : []),
       ],
-      confirmLabel: isEditing ? 'Confirm Update' : 'Confirm & Save to Sheet',
+      confirmLabel: isEditingSyncedRow ? 'Confirm Update' : 'Confirm & Save to Sheet',
       variant: 'primary',
       onConfirm: async () => {
         setIsSubmitting(true);
@@ -606,39 +884,27 @@ const CitizenSciencePanel: React.FC = () => {
             const uploaded = await uploadObservationPhoto(
               token,
               photoFile,
-              `${resolvedFaunaType}_${resolvedId}`
+              `${draft.faunaType}_${draft.identification}`,
+              photoFile.name
             );
             finalPhotoUrl = uploaded.webViewLink;
             finalPhotoFileName = uploaded.name;
           }
 
-          const observation: CitizenScienceObservation = {
-            timestamp: timestamp.trim() || formatLocalDateTimeInput(),
-            faunaType: resolvedFaunaType,
-            identification: resolvedId,
-            action: resolvedAction,
-            notes: notes.trim(),
-            lat: parsedLat,
-            lon: parsedLon,
-            gpsCoordinates:
-              parsedLat !== null && parsedLon !== null
-                ? `${parsedLat.toFixed(6)}, ${parsedLon.toFixed(6)}`
-                : '',
-            observerName: observerName.trim(),
-            boatName: boatName.trim(),
-            captainName: captainName.trim(),
-            guideName: guideName.trim(),
+          const finalObservation: CitizenScienceObservation = {
+            ...draft,
             photoUrl: finalPhotoUrl,
             photoFileName: finalPhotoFileName,
+            syncStatus: 'synced',
           };
 
-          if (isEditing && editingRowNumber !== null) {
+          if (isEditingSyncedRow && editingRowNumber !== null) {
             await updateObservationRow(
               token,
               activeSpreadsheet.spreadsheetId,
               activeSheetTab.title,
               editingRowNumber,
-              observation
+              finalObservation
             );
             setStatusBanner({
               type: 'success',
@@ -649,9 +915,14 @@ const CitizenSciencePanel: React.FC = () => {
               token,
               activeSpreadsheet.spreadsheetId,
               activeSheetTab.title,
-              observation,
-              !hasHeaderRow && observations.length === 0
+              finalObservation,
+              !hasHeaderRow && syncedSightings.length === 0
             );
+            // If we were editing a local draft and chose to sync it directly, clear the local draft
+            if (editingLocalId && removeLocalSighting) {
+              if (existingLocalPhotoKey) await deleteOfflinePhotoBlob(existingLocalPhotoKey);
+              await removeLocalSighting(editingLocalId);
+            }
             setStatusBanner({
               type: 'success',
               message: `Observation logged to "${activeSpreadsheet.title}" (${activeSheetTab.title}).`,
@@ -669,17 +940,131 @@ const CitizenSciencePanel: React.FC = () => {
     });
   };
 
-  // --- DELETE SIGHTING (WITH EXPLICIT CONFIRMATION) ---
+  // --- SYNC PENDING OFFLINE QUEUE TO GOOGLE SHEETS (WITH EXPLICIT CONFIRMATION) ---
+  const requestSyncPendingQueue = () => {
+    if (!token || !activeSpreadsheet || !activeSheetTab || pendingLocalSightings.length === 0) return;
+
+    const previewItems = pendingLocalSightings.slice(0, 6).map((obs, i) => ({
+      label: `#${i + 1} ${obs.identification}`,
+      value: `${obs.gpsCoordinates || 'No GPS'}${obs.localPhotoBlobKey ? ' · +Photo' : ''}`,
+    }));
+    if (pendingLocalSightings.length > 6) {
+      previewItems.push({
+        label: 'Additional drafts',
+        value: `+${pendingLocalSightings.length - 6} more observations`,
+      });
+    }
+
+    setConfirmDialog({
+      title: isEs
+        ? `¿Sincronizar ${pendingLocalSightings.length} observaciones pendientes?`
+        : `Sync ${pendingLocalSightings.length} Pending Field Observation(s)?`,
+      description: `This will append ${pendingLocalSightings.length} offline draft(s) to "${activeSpreadsheet.title}" (${activeSheetTab.title}) and upload any queued field photos to Google Drive.`,
+      details: [
+        { label: 'Target Sheet', value: `${activeSpreadsheet.title} → ${activeSheetTab.title}` },
+        ...previewItems,
+      ],
+      confirmLabel: isEs ? 'Confirmar y Sincronizar' : 'Confirm & Sync All',
+      variant: 'primary',
+      onConfirm: async () => {
+        setIsSubmitting(true);
+        setWorkspaceError(null);
+        setStatusBanner(null);
+        let syncedCount = 0;
+        let needsHeader = !hasHeaderRow && syncedSightings.length === 0;
+        try {
+          for (const draft of pendingLocalSightings) {
+            let photoUrl = draft.photoUrl;
+            let photoFileName = draft.photoFileName;
+
+            if (draft.localPhotoBlobKey) {
+              const storedPhoto = await getOfflinePhotoBlob(draft.localPhotoBlobKey);
+              if (storedPhoto) {
+                const uploaded = await uploadObservationPhoto(
+                  token,
+                  storedPhoto.blob,
+                  `${draft.faunaType}_${draft.identification}`,
+                  storedPhoto.fileName
+                );
+                photoUrl = uploaded.webViewLink;
+                photoFileName = uploaded.name;
+              }
+            }
+
+            await appendObservationRow(
+              token,
+              activeSpreadsheet.spreadsheetId,
+              activeSheetTab.title,
+              {
+                ...draft,
+                photoUrl,
+                photoFileName,
+                syncStatus: 'synced',
+              },
+              needsHeader
+            );
+            needsHeader = false;
+
+            if (draft.localPhotoBlobKey) {
+              await deleteOfflinePhotoBlob(draft.localPhotoBlobKey);
+            }
+            if (removeLocalSighting) {
+              await removeLocalSighting(draft.id);
+            }
+            syncedCount++;
+          }
+
+          setStatusBanner({
+            type: 'success',
+            message: `Synced ${syncedCount} field observation(s) to "${activeSpreadsheet.title}".`,
+          });
+          await loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, activeSheetTab);
+        } catch (err) {
+          handleApiError(
+            err,
+            `Synced ${syncedCount} of ${pendingLocalSightings.length} observations before an error occurred.`
+          );
+          if (syncedCount > 0) {
+            await loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, activeSheetTab);
+          }
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+    });
+  };
+
+  // --- DELETE SIGHTING (SYNCED OR LOCAL, WITH EXPLICIT CONFIRMATION) ---
   const requestDeleteObservation = (obs: CitizenScienceObservation) => {
+    if (obs.syncStatus !== 'synced') {
+      setConfirmDialog({
+        title: isEs ? '¿Eliminar borrador local?' : 'Delete Local Field Draft?',
+        description: 'This removes the unsynced observation from this device’s offline storage.',
+        details: [
+          { label: 'Species', value: `${obs.identification} (${obs.faunaType})` },
+          { label: 'Timestamp', value: obs.timestamp || '—' },
+        ],
+        confirmLabel: isEs ? 'Eliminar' : 'Delete Draft',
+        variant: 'danger',
+        onConfirm: async () => {
+          if (obs.localPhotoBlobKey) await deleteOfflinePhotoBlob(obs.localPhotoBlobKey);
+          if (removeLocalSighting) await removeLocalSighting(obs.id);
+          if (editingLocalId === obs.id) resetObservationForm();
+          setStatusBanner({ type: 'success', message: 'Removed local draft from device.' });
+        },
+      });
+      return;
+    }
+
     if (!token || !activeSpreadsheet || !activeSheetTab || !obs.rowNumber) return;
     const rowNumber = obs.rowNumber;
 
     setConfirmDialog({
       title: `Delete Row ${rowNumber} from Google Sheet?`,
-      description: `This will permanently delete this sighting row from "${activeSpreadsheet.title}" (${activeSheetTab.title}). This action cannot be undone from AuraNav.`,
+      description: `This will permanently delete this sighting row from "${activeSpreadsheet.title}" (${activeSheetTab.title}).`,
       details: [
         { label: 'Row Number', value: `Row ${rowNumber}` },
-        { label: 'Fauna & ID', value: `${obs.faunaType || '—'} — ${obs.identification || '—'}` },
+        { label: 'Species', value: `${obs.faunaType || '—'} — ${obs.identification || '—'}` },
         { label: 'Timestamp', value: obs.timestamp || '—' },
         { label: 'Observer', value: obs.observerName || '—' },
       ],
@@ -715,15 +1100,17 @@ const CitizenSciencePanel: React.FC = () => {
 
   const filteredObservations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return observations.filter((obs) => {
-      if (filterFaunaType !== 'ALL' && obs.faunaType !== filterFaunaType) {
-        return false;
-      }
+    return allSightings.filter((obs) => {
+      if (filterCategory !== 'ALL' && obs.category !== filterCategory) return false;
+      if (filterSyncStatus === 'pending' && obs.syncStatus === 'synced') return false;
+      if (filterSyncStatus === 'synced' && obs.syncStatus !== 'synced') return false;
       if (!q) return true;
       return [
         obs.faunaType,
         obs.identification,
+        obs.scientificName,
         obs.action,
+        obs.habitat,
         obs.notes,
         obs.observerName,
         obs.boatName,
@@ -735,255 +1122,251 @@ const CitizenSciencePanel: React.FC = () => {
         .toLowerCase()
         .includes(q);
     });
-  }, [observations, searchQuery, filterFaunaType]);
+  }, [allSightings, searchQuery, filterCategory, filterSyncStatus]);
 
-  // --- LOADING AUTH STATE ---
-  if (isCheckingAuth) {
-    return (
-      <div className="h-full w-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 gap-3">
-        <i className="fas fa-spinner fa-spin text-3xl text-cyan-400"></i>
-        <p className="text-sm text-gray-400">Checking Google Workspace connection...</p>
-      </div>
-    );
-  }
+  const canWriteToCloud = Boolean(isOnline && !needsAuth && token && activeSpreadsheet && activeSheetTab);
 
-  // --- SIGNED-OUT CONNECT SCREEN (NO FAKE DATA) ---
-  if (needsAuth) {
-    return (
-      <div className="h-full w-full flex items-center justify-center bg-gray-900 p-6 overflow-y-auto">
-        <div className="max-w-lg w-full bg-gray-800/90 border border-gray-700 rounded-xl shadow-2xl p-8 space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-lg bg-cyan-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300 text-2xl">
-              <i className="fas fa-binoculars"></i>
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-white">Citizen Science Marine Log</h1>
-              <p className="text-xs text-cyan-300">Google Sheets &amp; Google Drive Integration</p>
-            </div>
-          </div>
-
-          <p className="text-sm text-gray-300 leading-relaxed">
-            Connect your Google account to log marine fauna sightings directly to a Google Sheet and upload field photos to Google Drive.
-          </p>
-
-          <ul className="space-y-2 text-sm text-gray-300 bg-gray-900/60 border border-gray-700/80 rounded-lg p-4">
-            <li className="flex items-start gap-2.5">
-              <i className="fas fa-table text-cyan-400 mt-1"></i>
-              <span>Record fauna type, species ID, behavior, field notes, live vessel GPS, observer, boat, captain, and guide details into Google Sheets.</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <i className="fas fa-camera text-cyan-400 mt-1"></i>
-              <span>Upload observation photos directly to Google Drive and link them automatically to each spreadsheet row.</span>
-            </li>
-            <li className="flex items-start gap-2.5">
-              <i className="fas fa-shield-alt text-cyan-400 mt-1"></i>
-              <span>Every spreadsheet creation, edit, or deletion asks for your confirmation before writing changes.</span>
-            </li>
-          </ul>
-
-          {authNotice && (
-            <div className="p-3 rounded-lg bg-amber-900/40 border border-amber-500/50 text-amber-200 text-xs flex items-start gap-2">
-              <i className="fas fa-exclamation-triangle mt-0.5"></i>
-              <span>{authNotice}</span>
-            </div>
-          )}
-
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <GoogleSignInButton onClick={handleLogin} disabled={isLoggingIn} />
-            <span className="text-xs text-gray-400">Accesses Google Sheets &amp; Drive</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // --- AUTHENTICATED WORKSPACE ---
   return (
     <div className="h-full w-full flex flex-col bg-gray-900 text-gray-200 overflow-hidden">
       {/* Header */}
-      <header className="px-5 py-3.5 bg-gray-900/95 border-b border-gray-700 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <header className="px-4 sm:px-5 py-3 bg-gray-900/95 border-b border-gray-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-cyan-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300">
+          <div className="w-9 h-9 rounded-lg bg-cyan-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
             <i className="fas fa-binoculars"></i>
           </div>
           <div>
-            <h1 className="text-lg font-bold text-cyan-300 leading-tight">
-              Citizen Science — Marine Fauna Notation
+            <h1 className="text-base sm:text-lg font-bold text-white leading-tight">
+              {isEs ? 'Ciencia Ciudadana — Flora y Fauna BCS' : 'Citizen Science — Baja Sur Flora & Fauna'}
             </h1>
             <p className="text-xs text-gray-400">
-              Synced live with Google Sheets &amp; Google Drive
+              {isEs
+                ? 'Registro sin conexión (IndexedDB) · Exportación científica · Sincronización con Google Sheets'
+                : 'Offline-first field log · Scientific exports · Optional Google Sheets & Drive sync'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {user && (
-            <div className="text-right hidden sm:block">
-              <p className="text-xs font-semibold text-white">{user.displayName || 'Observer'}</p>
-              <p className="text-[11px] text-gray-400">{user.email}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          {pendingLocalSightings.length > 0 && canWriteToCloud && (
+            <button
+              type="button"
+              onClick={requestSyncPendingQueue}
+              disabled={isSubmitting}
+              className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+            >
+              <i className="fas fa-cloud-upload-alt mr-1.5"></i>
+              {isEs
+                ? `Sincronizar pendientes (${pendingLocalSightings.length})`
+                : `Sync Pending (${pendingLocalSightings.length})`}
+            </button>
+          )}
+
+          {!isCheckingAuth && needsAuth && (
+            <GoogleSignInButton
+              onClick={handleLogin}
+              disabled={isLoggingIn || !isOnline}
+              label={isEs ? 'Conectar Google Sheets' : 'Sign in with Google'}
+            />
+          )}
+
+          {!isCheckingAuth && !needsAuth && user && (
+            <div className="flex items-center gap-2.5">
+              <div className="text-right hidden sm:block">
+                <p className="text-xs font-semibold text-white">{user.displayName || 'Observer'}</p>
+                <p className="text-[11px] text-gray-400">{user.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-2.5 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-medium text-gray-200 transition-colors"
+              >
+                <i className="fas fa-sign-out-alt mr-1"></i>
+                {isEs ? 'Salir' : 'Sign Out'}
+              </button>
             </div>
           )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-xs font-semibold text-gray-200 transition-colors"
-          >
-            <i className="fas fa-sign-out-alt mr-1.5"></i>Sign Out
-          </button>
         </div>
       </header>
 
-      {/* Google Sheet Selector Strip */}
-      <section className="px-5 py-3 bg-gray-800/80 border-b border-gray-700 shrink-0 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 flex-1 min-w-[240px]">
-            <label className="text-xs font-semibold text-gray-400 whitespace-nowrap">
-              <i className="fas fa-file-excel text-emerald-400 mr-1.5"></i>Google Sheet:
-            </label>
-            <select
-              value={activeSpreadsheet?.spreadsheetId ?? ''}
-              onChange={(e) => {
-                if (e.target.value && token) {
-                  void connectSpreadsheetById(token, e.target.value);
-                }
-              }}
-              disabled={isLoadingSheetsList}
-              className="flex-1 bg-gray-900 border border-gray-600 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
-            >
-              <option value="">
-                {isLoadingSheetsList
-                  ? 'Loading your Google Sheets...'
-                  : spreadsheets.length > 0
-                    ? '— Select an existing Google Sheet —'
-                    : '— No Google Sheets found yet —'}
-              </option>
-              {spreadsheets.map((sheet) => (
-                <option key={sheet.id} value={sheet.id}>
-                  {sheet.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1.5 flex-1 min-w-[240px]">
-            <input
-              type="text"
-              value={sheetInput}
-              onChange={(e) => setSheetInput(e.target.value)}
-              placeholder="Or paste Google Sheet URL or ID..."
-              className="flex-1 bg-gray-900 border border-gray-600 rounded-md px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
-            />
-            <button
-              type="button"
-              onClick={() => token && void connectSpreadsheetById(token, sheetInput)}
-              disabled={!sheetInput.trim() || isLoadingObservations}
-              className="px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 text-xs font-semibold text-white disabled:opacity-40 transition-colors"
-            >
-              Connect
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowCreateSheetInput((v) => !v)}
-            className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors"
-          >
-            <i className="fas fa-plus mr-1.5"></i>New Sheet
-          </button>
-        </div>
-
-        {showCreateSheetInput && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-700/80">
-            <input
-              type="text"
-              value={newSheetTitle}
-              onChange={(e) => setNewSheetTitle(e.target.value)}
-              placeholder="New spreadsheet title"
-              className="flex-1 min-w-[220px] bg-gray-900 border border-gray-600 rounded-md px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-            />
-            <button
-              type="button"
-              onClick={requestCreateSpreadsheet}
-              disabled={isSubmitting}
-              className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white disabled:opacity-50"
-            >
-              Create &amp; Connect
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCreateSheetInput(false)}
-              className="px-2.5 py-1.5 rounded-md bg-gray-700 hover:bg-gray-600 text-xs text-gray-300"
-            >
-              Cancel
-            </button>
-          </div>
-        )}
-
-        {activeSpreadsheet && activeSheetTab && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-emerald-300 font-semibold flex items-center gap-1.5">
-                <i className="fas fa-check-circle"></i>
-                {activeSpreadsheet.title}
+      {/* Google Sheets Cloud Sync Strip (Only real Google Drive/Sheets data when signed in) */}
+      <section className="px-4 sm:px-5 py-2.5 bg-gray-950/60 border-b border-gray-800 shrink-0 space-y-2">
+        {needsAuth ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+            <div className="flex items-center gap-2">
+              <i className="fas fa-database text-cyan-400"></i>
+              <span>
+                {isEs
+                  ? 'Modo local activo: registra observaciones y fotos sin conexión ahora; inicia sesión con Google cuando quieras sincronizar a Sheets y Drive.'
+                  : 'Standalone offline mode active: log sightings & photos now on-device, or sign in with Google to sync directly with Sheets & Drive.'}
               </span>
-
-              <div className="flex items-center gap-1.5">
-                <span className="text-gray-400">Tab:</span>
+            </div>
+            {authNotice && <span className="text-amber-300">{authNotice}</span>}
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+                <label className="text-xs font-semibold text-gray-400 whitespace-nowrap">
+                  <i className="fas fa-table text-emerald-400 mr-1"></i>Sheet:
+                </label>
                 <select
-                  value={activeSheetTab.title}
+                  value={activeSpreadsheet?.spreadsheetId ?? ''}
                   onChange={(e) => {
-                    const selected = activeSpreadsheet.sheets.find((s) => s.title === e.target.value);
-                    if (selected && token) {
-                      setActiveSheetTab(selected);
-                      void loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, selected);
+                    if (e.target.value && token) {
+                      void connectSpreadsheetById(token, e.target.value);
                     }
                   }}
-                  className="bg-gray-900 border border-gray-600 rounded px-2 py-0.5 text-xs text-white"
+                  disabled={isLoadingSheetsList || !isOnline}
+                  className="flex-1 bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
                 >
-                  {activeSpreadsheet.sheets.map((tab) => (
-                    <option key={tab.sheetId} value={tab.title}>
-                      {tab.title}
+                  <option value="">
+                    {isLoadingSheetsList
+                      ? isEs
+                        ? 'Cargando hojas de AuraNav...'
+                        : 'Loading AuraNav Sheets...'
+                      : spreadsheets.length > 0
+                        ? isEs
+                          ? '— Seleccionar hoja de AuraNav —'
+                          : '— Select AuraNav Google Sheet —'
+                        : isEs
+                          ? '— Sin hojas aún (haz clic en Nueva Hoja) —'
+                          : '— No AuraNav Sheets yet (click New Sheet) —'}
+                  </option>
+                  {spreadsheets.map((sheet) => (
+                    <option key={sheet.id} value={sheet.id}>
+                      {sheet.name}
                     </option>
                   ))}
                 </select>
               </div>
-            </div>
 
-            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                <input
+                  type="text"
+                  value={sheetInput}
+                  onChange={(e) => setSheetInput(e.target.value)}
+                  placeholder={
+                    isEs
+                      ? 'URL o ID de hoja creada en AuraNav...'
+                      : 'Paste AuraNav Sheet URL or ID...'
+                  }
+                  className="flex-1 bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => token && void connectSpreadsheetById(token, sheetInput)}
+                  disabled={!sheetInput.trim() || isLoadingObservations || !isOnline}
+                  className="px-3 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-white disabled:opacity-40"
+                >
+                  {isEs ? 'Conectar' : 'Connect'}
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() =>
-                  token &&
-                  loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, activeSheetTab)
-                }
-                disabled={isLoadingObservations}
-                className="text-cyan-300 hover:text-cyan-200 disabled:opacity-50"
+                onClick={() => setShowCreateSheetInput((v) => !v)}
+                disabled={!isOnline}
+                className="px-3 py-1.5 rounded-md bg-emerald-600/90 hover:bg-emerald-500 text-xs font-semibold text-white disabled:opacity-40 whitespace-nowrap"
               >
-                <i className={`fas fa-sync mr-1 ${isLoadingObservations ? 'fa-spin' : ''}`}></i>
-                Refresh
+                <i className="fas fa-plus mr-1"></i>
+                {isEs ? 'Nueva Hoja' : 'New Sheet'}
               </button>
-              <a
-                href={activeSpreadsheet.spreadsheetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-cyan-300 hover:text-cyan-200 underline"
-              >
-                Open in Google Sheets <i className="fas fa-external-link-alt ml-1 text-[10px]"></i>
-              </a>
             </div>
-          </div>
+
+            {showCreateSheetInput && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-800">
+                <input
+                  type="text"
+                  value={newSheetTitle}
+                  onChange={(e) => setNewSheetTitle(e.target.value)}
+                  placeholder="New spreadsheet title"
+                  className="flex-1 min-w-[200px] bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+                <button
+                  type="button"
+                  onClick={requestCreateSpreadsheet}
+                  disabled={isSubmitting}
+                  className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
+                >
+                  Create &amp; Connect
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateSheetInput(false)}
+                  className="px-2.5 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 text-xs text-gray-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            {activeSpreadsheet && activeSheetTab && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-emerald-300 font-semibold">
+                    <i className="fas fa-check-circle mr-1"></i>
+                    {activeSpreadsheet.title}
+                  </span>
+                  <span className="text-gray-500">·</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-gray-400">Tab:</span>
+                    <select
+                      value={activeSheetTab.title}
+                      onChange={(e) => {
+                        const selected = activeSpreadsheet.sheets.find((s) => s.title === e.target.value);
+                        if (selected && token) {
+                          setActiveSheetTab(selected);
+                          void loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, selected);
+                        }
+                      }}
+                      className="bg-gray-900 border border-gray-700 rounded px-2 py-0.5 text-xs text-white"
+                    >
+                      {activeSpreadsheet.sheets.map((tab) => (
+                        <option key={tab.sheetId} value={tab.title}>
+                          {tab.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      token &&
+                      loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, activeSheetTab)
+                    }
+                    disabled={isLoadingObservations || !isOnline}
+                    className="text-cyan-300 hover:text-cyan-200 disabled:opacity-50"
+                  >
+                    <i className={`fas fa-sync mr-1 ${isLoadingObservations ? 'fa-spin' : ''}`}></i>
+                    Refresh
+                  </button>
+                  <a
+                    href={activeSpreadsheet.spreadsheetUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-cyan-300 hover:text-cyan-200 underline"
+                  >
+                    Open Sheet <i className="fas fa-external-link-alt ml-1 text-[10px]"></i>
+                  </a>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </section>
 
-      {/* Banners */}
+      {/* Status Banners */}
       {(workspaceError || statusBanner) && (
-        <div className="px-5 pt-3 shrink-0 space-y-2">
+        <div className="px-4 sm:px-5 pt-2.5 shrink-0 space-y-2">
           {workspaceError && (
-            <div className="p-3 rounded-lg bg-red-900/40 border border-red-500/60 text-red-200 text-xs flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <i className="fas fa-exclamation-circle text-red-400"></i>
-                <span>{workspaceError}</span>
-              </div>
+            <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-500/50 text-red-200 text-xs flex items-center justify-between gap-3">
+              <span>
+                <i className="fas fa-exclamation-circle text-red-400 mr-2"></i>
+                {workspaceError}
+              </span>
               <button
                 type="button"
                 onClick={() => setWorkspaceError(null)}
@@ -995,26 +1378,26 @@ const CitizenSciencePanel: React.FC = () => {
           )}
           {statusBanner && (
             <div
-              className={`p-3 rounded-lg border text-xs flex items-center justify-between gap-3 ${
+              className={`p-2.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
                 statusBanner.type === 'success'
-                  ? 'bg-emerald-900/35 border-emerald-500/50 text-emerald-200'
-                  : 'bg-red-900/40 border-red-500/60 text-red-200'
+                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                  : 'bg-red-950/60 border-red-500/50 text-red-200'
               }`}
             >
-              <div className="flex items-center gap-2">
+              <span>
                 <i
-                  className={`fas ${
+                  className={`fas mr-2 ${
                     statusBanner.type === 'success'
                       ? 'fa-check-circle text-emerald-400'
                       : 'fa-exclamation-triangle text-red-400'
                   }`}
                 ></i>
-                <span>{statusBanner.message}</span>
-              </div>
+                {statusBanner.message}
+              </span>
               <button
                 type="button"
                 onClick={() => setStatusBanner(null)}
-                className="opacity-70 hover:opacity-100 font-bold"
+                className="opacity-75 hover:opacity-100 font-bold"
               >
                 &times;
               </button>
@@ -1023,64 +1406,139 @@ const CitizenSciencePanel: React.FC = () => {
         </div>
       )}
 
-      {/* Main Content Split */}
-      <div className="flex-grow min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-0 overflow-y-auto lg:overflow-hidden">
-        {/* Left: Observation Notation Form */}
-        <div className="lg:col-span-5 xl:col-span-5 border-b lg:border-b-0 lg:border-r border-gray-700 p-5 lg:overflow-y-auto">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <i className={`fas ${editingRowNumber ? 'fa-edit text-amber-400' : 'fa-plus-circle text-cyan-400'}`}></i>
-              {editingRowNumber ? `Editing Sighting (Row ${editingRowNumber})` : 'Log Fauna Observation'}
+      {/* Main Split Workspace */}
+      <div className="flex-grow min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
+        {/* Left: Observation Entry Form */}
+        <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-gray-800 p-4 sm:p-5 lg:overflow-y-auto">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+              <i
+                className={`fas ${
+                  editingRowNumber || editingLocalId
+                    ? 'fa-edit text-amber-400'
+                    : 'fa-plus-circle text-cyan-400'
+                }`}
+              ></i>
+              {editingRowNumber
+                ? `Editing Sheet Row ${editingRowNumber}`
+                : editingLocalId
+                  ? isEs
+                    ? 'Editando Borrador Local'
+                    : 'Editing Local Draft'
+                  : isEs
+                    ? 'Nueva Observación de Campo'
+                    : 'Log Field Observation'}
             </h2>
-            {editingRowNumber && (
+            {(editingRowNumber || editingLocalId) && (
               <button
                 type="button"
                 onClick={resetObservationForm}
                 className="text-xs text-gray-400 hover:text-white underline"
               >
-                Cancel Edit
+                {isEs ? 'Cancelar' : 'Cancel Edit'}
               </button>
             )}
           </div>
 
-          <form onSubmit={handleFormSubmit} className="space-y-4">
-            {/* Timestamp */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">
-                Observation Date &amp; Time
+          <form onSubmit={handleFormSubmit} className="space-y-3.5">
+            {/* 4-Category Selector */}
+            <div className="grid grid-cols-2 gap-1.5">
+              {OBSERVATION_CATEGORIES.map((cat) => {
+                const active = category === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => handleCategorySwitch(cat.id)}
+                    className={`px-2.5 py-2 rounded-lg border text-left text-xs font-semibold transition-colors flex items-center gap-2 ${
+                      active
+                        ? 'bg-gray-800 border-cyan-400 text-white'
+                        : 'bg-gray-950/50 border-gray-800 text-gray-400 hover:border-gray-700 hover:text-gray-200'
+                    }`}
+                  >
+                    <i className={`fas ${cat.icon}`} style={{ color: cat.color }}></i>
+                    <span className="truncate">{isEs ? cat.labelEs : cat.labelEn}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Baja Sur Species Quick-Select */}
+            <div className="bg-gray-950/60 border border-gray-800 rounded-lg p-2.5">
+              <label className="block text-[11px] font-semibold text-cyan-300 mb-1">
+                <i className="fas fa-book-open mr-1"></i>
+                {isEs ? 'Catálogo rápido de Baja California Sur' : 'Baja Sur Species Quick-Fill'}
               </label>
-              <div className="flex gap-2">
+              <select
+                value=""
+                onChange={(e) => handleSelectSpeciesPreset(e.target.value)}
+                className="w-full bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+              >
+                <option value="">
+                  {isEs
+                    ? `— Elegir especie común (${speciesPresetsForCategory.length}) —`
+                    : `— Select common BCS species (${speciesPresetsForCategory.length}) —`}
+                </option>
+                {speciesPresetsForCategory.map((sp) => (
+                  <option key={sp.scientificName} value={sp.scientificName}>
+                    {isEs ? `${sp.nameEs} (${sp.nameEn})` : `${sp.nameEn} (${sp.nameEs})`} — {sp.scientificName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Timestamp & Count */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                  {isEs ? 'Fecha y Hora' : 'Date & Time'}
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="datetime-local"
+                    value={timestamp}
+                    onChange={(e) => setTimestamp(e.target.value)}
+                    className="flex-1 bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setTimestamp(formatLocalDateTimeInput())}
+                    className="px-2.5 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs text-cyan-300"
+                  >
+                    {isEs ? 'Ahora' : 'Now'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                  {isEs ? 'Cantidad' : 'Count'}
+                </label>
                 <input
-                  type="datetime-local"
-                  value={timestamp}
-                  onChange={(e) => setTimestamp(e.target.value)}
-                  className="flex-1 bg-gray-800 border border-gray-600 rounded-md px-3 py-1.5 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  type="number"
+                  min={1}
+                  max={100000}
+                  value={count}
+                  onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
                 />
-                <button
-                  type="button"
-                  onClick={() => setTimestamp(formatLocalDateTimeInput())}
-                  className="px-2.5 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-600 text-xs text-cyan-300"
-                  title="Set to current time"
-                >
-                  Now
-                </button>
               </div>
             </div>
 
-            {/* Fauna Type & Identification */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Group & Common Name */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Fauna Type <span className="text-red-400">*</span>
+                  {isEs ? 'Grupo' : 'Taxon Group'} <span className="text-red-400">*</span>
                 </label>
                 <select
                   value={faunaType}
                   onChange={(e) => setFaunaType(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
                 >
-                  {FAUNA_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
+                  {groupOptions.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
                     </option>
                   ))}
                 </select>
@@ -1089,93 +1547,287 @@ const CitizenSciencePanel: React.FC = () => {
                     type="text"
                     value={customFaunaType}
                     onChange={(e) => setCustomFaunaType(e.target.value)}
-                    placeholder="Specify fauna type"
-                    className="mt-2 w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-1.5 text-sm text-white focus:outline-none focus:border-cyan-500"
+                    placeholder={isEs ? 'Especificar grupo' : 'Specify group'}
+                    className="mt-1.5 w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
                   />
                 )}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Identification <span className="text-red-400">*</span>
+                  {isEs ? 'Identificación (Nombre común)' : 'Species / Common Name'}{' '}
+                  <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="text"
                   value={identification}
                   onChange={(e) => setIdentification(e.target.value)}
-                  placeholder="e.g., Humpback Whale, Green Turtle"
+                  placeholder={isFloraCategory ? 'e.g., Giant Cardón Cactus' : 'e.g., Humpback Whale'}
                   required
-                  className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
                 />
               </div>
             </div>
 
-            {/* Action / Behavior */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">
-                Observed Action / Behavior
-              </label>
-              <select
-                value={action}
-                onChange={(e) => setAction(e.target.value)}
-                className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500"
-              >
-                {FAUNA_ACTIONS.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-              {action === 'Other' && (
+            {/* Scientific Name & Behavior/Phenology */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                  {isEs ? 'Nombre Científico' : 'Scientific Name'}
+                </label>
                 <input
                   type="text"
-                  value={customAction}
-                  onChange={(e) => setCustomAction(e.target.value)}
-                  placeholder="Describe behavior or action"
-                  className="mt-2 w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-1.5 text-sm text-white focus:outline-none focus:border-cyan-500"
+                  value={scientificName}
+                  onChange={(e) => setScientificName(e.target.value)}
+                  placeholder="e.g., Pachycereus pringlei"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs italic text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
                 />
-              )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                  {isFloraCategory
+                    ? isEs
+                      ? 'Fenología / Estado'
+                      : 'Phenology / Condition'
+                    : isEs
+                      ? 'Comportamiento'
+                      : 'Observed Behavior'}
+                </label>
+                <select
+                  value={action}
+                  onChange={(e) => setAction(e.target.value)}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                >
+                  {actionOptions.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+                {action === 'Other' && (
+                  <input
+                    type="text"
+                    value={customAction}
+                    onChange={(e) => setCustomAction(e.target.value)}
+                    placeholder="Describe..."
+                    className="mt-1.5 w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Habitat & Life Stage */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                  {isEs ? 'Hábitat' : 'Habitat'}
+                </label>
+                <select
+                  value={habitat}
+                  onChange={(e) => setHabitat(e.target.value)}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                >
+                  {HABITAT_OPTIONS.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                  {isEs ? 'Etapa / Colonia' : 'Life Stage / Stand'}
+                </label>
+                <select
+                  value={lifeStageOrCondition}
+                  onChange={(e) => setLifeStageOrCondition(e.target.value)}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                >
+                  {LIFE_STAGE_OPTIONS.map((ls) => (
+                    <option key={ls} value={ls}>
+                      {ls}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {/* Field Notes */}
             <div>
               <label className="block text-xs font-semibold text-gray-300 mb-1">
-                Notes About Observed Fauna
+                {isEs ? 'Notas de Campo' : 'Field Notes'}
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Pod size, direction of travel, scars/markings, sea state, environmental notes..."
-                className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                placeholder={
+                  isEs
+                    ? 'Marcas distintivas, dirección de desplazamiento, sustrato, amenaza o disturbio...'
+                    : 'Distinctive markings, heading, substrate, bloom density, threats or disturbance...'
+                }
+                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
               />
             </div>
 
-            {/* Location (GPS) */}
-            <div className="bg-gray-800/60 border border-gray-700 rounded-lg p-3 space-y-2">
+            {/* Photo Upload + Optional AI Species Assist */}
+            <div className="bg-gray-950/60 border border-gray-800 rounded-lg p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-cyan-300">
-                  <i className="fas fa-map-marker-alt mr-1.5"></i>Location (GPS)
+                  <i className="fas fa-camera mr-1.5"></i>
+                  {isEs ? 'Fotografía de Campo + IA opcional' : 'Field Photo & Optional AI ID'}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handlePhotoChange}
+                    className="hidden"
+                    id="cs-photo-input"
+                  />
+                  <label
+                    htmlFor="cs-photo-input"
+                    className="cursor-pointer px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200"
+                  >
+                    <i className="fas fa-upload mr-1"></i>
+                    {photoFile ? (isEs ? 'Cambiar' : 'Change') : isEs ? 'Elegir Foto' : 'Add Photo'}
+                  </label>
+
+                  {photoFile && (
+                    <button
+                      type="button"
+                      onClick={handleIdentifyWithAI}
+                      disabled={isIdentifyingPhoto || !isOnline}
+                      className="px-2.5 py-1 rounded bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/40 text-xs font-semibold text-cyan-300 disabled:opacity-40"
+                    >
+                      <i className={`fas ${isIdentifyingPhoto ? 'fa-spinner fa-spin' : 'fa-magic'} mr-1`}></i>
+                      {isIdentifyingPhoto
+                        ? isEs
+                          ? 'Analizando...'
+                          : 'Analyzing...'
+                        : isEs
+                          ? 'Sugerir con IA'
+                          : 'Identify with AI'}
+                    </button>
+                  )}
+
+                  {(photoFile || existingPhotoUrl) && (
+                    <button
+                      type="button"
+                      onClick={clearSelectedPhoto}
+                      className="px-2 py-1 rounded bg-gray-800 hover:bg-red-900/50 text-xs text-gray-400 hover:text-red-300"
+                      title="Remove photo"
+                    >
+                      <i className="fas fa-times"></i>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {photoPreviewUrl && (
+                <div className="flex items-center gap-3">
+                  <img
+                    src={photoPreviewUrl}
+                    alt="Observation preview"
+                    className="w-16 h-16 rounded-md object-cover border border-gray-700"
+                  />
+                  <div className="text-xs text-gray-400 min-w-0">
+                    <p className="text-gray-200 font-medium truncate">{photoFile?.name}</p>
+                    <p className="text-[11px]">
+                      {isEs
+                        ? 'Se guarda localmente si no hay red y se sube a Drive al sincronizar.'
+                        : 'Stored offline on-device; uploads to Google Drive on sync.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {!photoPreviewUrl && existingPhotoUrl && (
+                <p className="text-xs text-gray-400">
+                  Attached:{' '}
+                  <a
+                    href={existingPhotoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-cyan-300 underline"
+                  >
+                    {existingPhotoFileName || 'View Drive Photo'}
+                  </a>
+                </p>
+              )}
+
+              {aiError && <p className="text-xs text-amber-300">{aiError}</p>}
+
+              {aiSuggestion && (
+                <div className="p-2.5 rounded-md bg-cyan-950/50 border border-cyan-500/40 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-white">
+                      {isEs ? aiSuggestion.commonNameEs : aiSuggestion.commonNameEn}{' '}
+                      <span className="italic font-normal text-cyan-300">
+                        ({aiSuggestion.scientificName})
+                      </span>
+                    </span>
+                    <span className="uppercase font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-900 text-cyan-300">
+                      {aiSuggestion.confidence}
+                    </span>
+                  </div>
+                  <p className="text-gray-300">{aiSuggestion.bcsNotes}</p>
+                  {aiSuggestion.conservationNote && (
+                    <p className="text-amber-300 text-[11px]">
+                      <i className="fas fa-shield-alt mr-1"></i>
+                      {aiSuggestion.conservationNote}
+                    </p>
+                  )}
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={applyAiSuggestion}
+                      className="px-2.5 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white"
+                    >
+                      {isEs ? 'Aplicar Sugerencia' : 'Apply Suggestion'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiSuggestion(null)}
+                      className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-gray-300"
+                    >
+                      {isEs ? 'Descartar' : 'Dismiss'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* GPS Location & Weather Stamp */}
+            <div className="bg-gray-950/60 border border-gray-800 rounded-lg p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-cyan-300">
+                  <i className="fas fa-map-marker-alt mr-1.5"></i>GPS (WGS-84)
                 </span>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={captureShipGps}
-                    className="px-2 py-1 rounded bg-cyan-600/20 hover:bg-cyan-600/40 border border-cyan-500/40 text-[11px] font-semibold text-cyan-300 transition-colors"
+                    className="px-2 py-1 rounded bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/40 text-[11px] font-semibold text-cyan-300"
                   >
-                    <i className="fas fa-ship mr-1"></i>Ship GPS
+                    <i className={`fas ${operationMode === 'land' ? 'fa-truck-pickup' : 'fa-ship'} mr-1`}></i>
+                    {isEs ? 'GPS Actual' : 'Current GPS'}
                   </button>
                   <button
                     type="button"
                     onClick={captureBrowserGps}
-                    className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 border border-gray-600 text-[11px] font-semibold text-gray-200 transition-colors"
+                    className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200"
                   >
-                    <i className="fas fa-crosshairs mr-1"></i>Device GPS
+                    <i className="fas fa-crosshairs mr-1"></i>
+                    {isEs ? 'Dispositivo' : 'Device Fix'}
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] text-gray-400 mb-0.5">Latitude</label>
                   <input
@@ -1183,8 +1835,8 @@ const CitizenSciencePanel: React.FC = () => {
                     step="any"
                     value={latInput}
                     onChange={(e) => setLatInput(e.target.value)}
-                    placeholder="23.980344"
-                    className="w-full bg-gray-900 border border-gray-600 rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
+                    placeholder="24.321500"
+                    className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs font-mono text-white"
                   />
                 </div>
                 <div>
@@ -1194,420 +1846,368 @@ const CitizenSciencePanel: React.FC = () => {
                     step="any"
                     value={lonInput}
                     onChange={(e) => setLonInput(e.target.value)}
-                    placeholder="-109.737428"
-                    className="w-full bg-gray-900 border border-gray-600 rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
+                    placeholder="-110.325000"
+                    className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs font-mono text-white"
                   />
                 </div>
               </div>
-              {gpsStatus && <p className="text-[11px] text-cyan-300/90">{gpsStatus}</p>}
+              {gpsStatus && <p className="text-[11px] text-cyan-300">{gpsStatus}</p>}
+
+              <label className="flex items-center gap-2 text-xs text-gray-300 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={attachWeatherStamp}
+                  onChange={(e) => setAttachWeatherStamp(e.target.checked)}
+                  className="rounded border-gray-600 bg-gray-900 text-cyan-500"
+                />
+                <span>
+                  {isEs ? 'Adjuntar clima actual:' : 'Auto-stamp weather:'}{' '}
+                  <span className="font-mono text-[11px] text-gray-400">
+                    {buildWeatherSnapshotString() || '—'}
+                  </span>
+                </span>
+              </label>
             </div>
 
-            {/* Observer, Boat, Captain, Guide */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Expedition Crew Details */}
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Observer Name
+                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                  {isEs ? 'Observador' : 'Observer Name'}
                 </label>
                 <input
                   type="text"
                   value={observerName}
                   onChange={(e) => setObserverName(e.target.value)}
-                  placeholder="Marine observer"
-                  className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-1.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Boat Name
+                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                  {operationMode === 'land'
+                    ? isEs
+                      ? 'Vehículo'
+                      : 'Vehicle Name'
+                    : isEs
+                      ? 'Embarcación'
+                      : 'Vessel Name'}
                 </label>
                 <input
                   type="text"
                   value={boatName}
                   onChange={(e) => setBoatName(e.target.value)}
-                  placeholder="Vessel name"
-                  className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-1.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Captain Name
+                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                  {operationMode === 'land'
+                    ? isEs
+                      ? 'Conductor'
+                      : 'Driver Name'
+                    : isEs
+                      ? 'Capitán'
+                      : 'Captain Name'}
                 </label>
                 <input
                   type="text"
                   value={captainName}
                   onChange={(e) => setCaptainName(e.target.value)}
-                  placeholder="Captain"
-                  className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-1.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Guide Name
+                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                  {isEs ? 'Guía / Biólogo' : 'Guide / Naturalist'}
                 </label>
                 <input
                   type="text"
                   value={guideName}
                   onChange={(e) => setGuideName(e.target.value)}
-                  placeholder="Naturalist / guide"
-                  className="w-full bg-gray-800 border border-gray-600 rounded-md px-3 py-1.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
                 />
               </div>
             </div>
 
-            {/* Upload Photo */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">
-                Upload Photo (Saved to Google Drive)
-              </label>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-                className="hidden"
-              />
+            {/* Submit Actions */}
+            <div className="flex flex-wrap gap-2 pt-1">
+              {canWriteToCloud && (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="flex-1 min-w-[160px] py-2.5 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs sm:text-sm font-bold text-white transition-colors disabled:opacity-50"
+                >
+                  <i className="fas fa-cloud-upload-alt mr-1.5"></i>
+                  {editingRowNumber
+                    ? isEs
+                      ? 'Actualizar en Sheet'
+                      : 'Update Sheet Row'
+                    : isEs
+                      ? 'Guardar en Google Sheet'
+                      : 'Log to Google Sheet'}
+                </button>
+              )}
 
-              {photoPreviewUrl ? (
-                <div className="bg-gray-800 border border-gray-600 rounded-lg p-2.5 flex items-center gap-3">
-                  <img
-                    src={photoPreviewUrl}
-                    alt="Observation preview"
-                    className="w-16 h-16 object-cover rounded border border-gray-600"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-white truncate">{photoFile?.name}</p>
-                    <p className="text-[11px] text-gray-400">
-                      {photoFile ? `${(photoFile.size / 1024).toFixed(0)} KB` : ''} — will upload on save
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={clearSelectedPhoto}
-                    className="text-xs text-red-400 hover:text-red-300 px-2 py-1"
-                    title="Remove photo"
-                  >
-                    <i className="fas fa-trash"></i>
-                  </button>
-                </div>
-              ) : existingPhotoUrl ? (
-                <div className="bg-gray-800 border border-gray-600 rounded-lg p-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs text-emerald-300 font-semibold truncate">
-                      <i className="fas fa-image mr-1.5"></i>
-                      {existingPhotoFileName || 'Linked Drive Photo'}
-                    </p>
-                    <a
-                      href={existingPhotoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[11px] text-cyan-300 underline"
-                    >
-                      View current photo
-                    </a>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="px-2.5 py-1 rounded bg-gray-700 hover:bg-gray-600 text-xs text-white"
-                    >
-                      Replace
-                    </button>
-                    <button
-                      type="button"
-                      onClick={clearSelectedPhoto}
-                      className="text-xs text-red-400 hover:text-red-300"
-                      title="Remove linked photo"
-                    >
-                      <i className="fas fa-times"></i>
-                    </button>
-                  </div>
-                </div>
-              ) : (
+              {editingRowNumber === null && (
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full border-2 border-dashed border-gray-600 hover:border-cyan-500 rounded-lg p-4 text-center text-xs text-gray-400 hover:text-cyan-300 transition-colors"
+                  onClick={handleSaveOfflineDraft}
+                  disabled={isSubmitting}
+                  className={`${
+                    canWriteToCloud
+                      ? 'bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-100'
+                      : 'flex-1 bg-cyan-600 hover:bg-cyan-500 text-white'
+                  } py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors disabled:opacity-50`}
                 >
-                  <i className="fas fa-cloud-upload-alt text-xl mb-1 block"></i>
-                  Click to select or take a fauna photo (JPG, PNG, WebP up to 15 MB)
+                  <i className="fas fa-save mr-1.5"></i>
+                  {editingLocalId
+                    ? isEs
+                      ? 'Guardar Borrador'
+                      : 'Update Local Draft'
+                    : isEs
+                      ? 'Guardar Sin Conexión'
+                      : 'Save Offline Draft'}
                 </button>
               )}
             </div>
-
-            {/* Submit Actions */}
-            <div className="pt-2 flex gap-2">
-              <button
-                type="submit"
-                disabled={isSubmitting || !activeSpreadsheet}
-                className="flex-1 bg-cyan-600 hover:bg-cyan-500 disabled:bg-gray-600 disabled:cursor-not-allowed text-white font-bold py-2.5 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 text-sm"
-              >
-                {isSubmitting ? (
-                  <>
-                    <i className="fas fa-spinner fa-spin"></i>
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
-                    <i className={`fas ${editingRowNumber ? 'fa-save' : 'fa-paper-plane'}`}></i>
-                    <span>
-                      {editingRowNumber ? 'Save Changes to Sheet' : 'Log Observation to Sheet'}
-                    </span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={resetObservationForm}
-                disabled={isSubmitting}
-                className="px-3.5 py-2.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-xs font-semibold text-gray-300"
-              >
-                Reset
-              </button>
-            </div>
-            {!activeSpreadsheet && (
-              <p className="text-[11px] text-amber-300 text-center">
-                Select, connect, or create a Google Sheet above to enable saving.
-              </p>
-            )}
           </form>
         </div>
 
-        {/* Right: Logged Observations Table / Feed */}
-        <div className="lg:col-span-7 xl:col-span-7 p-5 flex flex-col min-h-0 lg:overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4 shrink-0">
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <i className="fas fa-list-alt text-cyan-400"></i>
-              Logged Sightings
-              {activeSpreadsheet && (
-                <span className="text-xs font-normal text-gray-400">
-                  ({filteredObservations.length})
-                </span>
-              )}
-            </h2>
+        {/* Right: Unified Sightings Table + Scientific Exports */}
+        <div className="lg:col-span-7 p-4 sm:p-5 flex flex-col min-h-0 lg:overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-white">
+                {isEs ? 'Observaciones Registradas' : 'Recorded Field Observations'}{' '}
+                <span className="font-mono text-xs text-cyan-300">({filteredObservations.length})</span>
+              </h2>
+              <p className="text-[11px] text-gray-400">
+                {pendingLocalSightings.length} {isEs ? 'locales/pendientes' : 'local/pending'} ·{' '}
+                {syncedSightings.length} {isEs ? 'sincronizadas en Sheets' : 'synced in Sheets'}
+              </p>
+            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search species, observer, boat..."
-                className="bg-gray-800 border border-gray-600 rounded-md px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500 w-48"
-              />
-              <select
-                value={filterFaunaType}
-                onChange={(e) => setFilterFaunaType(e.target.value)}
-                className="bg-gray-800 border border-gray-600 rounded-md px-2 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+            {/* Scientific Export Toolbar */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => exportObservationsCSV(filteredObservations)}
+                disabled={filteredObservations.length === 0}
+                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                title="Standard CSV"
               >
-                <option value="ALL">All Fauna Types</option>
-                {FAUNA_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                <i className="fas fa-file-csv text-emerald-400 mr-1"></i>CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => exportObservationsINaturalistCSV(filteredObservations)}
+                disabled={filteredObservations.length === 0}
+                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                title="iNaturalist bulk import CSV"
+              >
+                <i className="fas fa-leaf text-lime-400 mr-1"></i>iNaturalist
+              </button>
+              <button
+                type="button"
+                onClick={() => exportObservationsGeoJSON(filteredObservations)}
+                disabled={filteredObservations.length === 0}
+                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                title="GeoJSON for QGIS / GIS"
+              >
+                <i className="fas fa-globe text-cyan-400 mr-1"></i>GeoJSON
+              </button>
+              <button
+                type="button"
+                onClick={() => exportObservationsGPX(filteredObservations)}
+                disabled={filteredObservations.length === 0}
+                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                title="GPX Waypoints"
+              >
+                <i className="fas fa-route text-amber-400 mr-1"></i>GPX
+              </button>
             </div>
           </div>
 
-          <div className="flex-grow overflow-y-auto space-y-3 pr-1">
-            {!activeSpreadsheet ? (
-              <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center text-gray-400 border border-dashed border-gray-700 rounded-xl p-8">
-                <i className="fas fa-table text-4xl text-gray-600 mb-3"></i>
-                <p className="font-semibold text-gray-300">No Google Sheet Connected</p>
-                <p className="text-xs text-gray-400 mt-1 max-w-sm">
-                  Choose an existing spreadsheet from the dropdown above, paste a Google Sheet URL, or click &ldquo;New Sheet&rdquo; to start logging sightings.
+          {/* Filters */}
+          <div className="flex flex-wrap items-center gap-2 mb-3 shrink-0">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={isEs ? 'Buscar especie, hábitat, observador...' : 'Search species, habitat, observer...'}
+              className="flex-1 min-w-[180px] bg-gray-950 border border-gray-700 rounded-md px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+            />
+            <select
+              value={filterCategory}
+              onChange={(e) => setFilterCategory(e.target.value)}
+              className="bg-gray-950 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+            >
+              <option value="ALL">{isEs ? 'Todas las categorías' : 'All Categories'}</option>
+              {OBSERVATION_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {isEs ? c.labelEs : c.labelEn}
+                </option>
+              ))}
+            </select>
+            <select
+              value={filterSyncStatus}
+              onChange={(e) => setFilterSyncStatus(e.target.value as 'ALL' | 'pending' | 'synced')}
+              className="bg-gray-950 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+            >
+              <option value="ALL">{isEs ? 'Todos los estados' : 'All Status'}</option>
+              <option value="pending">{isEs ? 'Pendientes / Locales' : 'Pending / Offline'}</option>
+              <option value="synced">{isEs ? 'Sincronizados' : 'Synced'}</option>
+            </select>
+          </div>
+
+          {/* Observations List */}
+          <div className="flex-grow min-h-0 overflow-y-auto space-y-2.5 pr-1">
+            {filteredObservations.length === 0 ? (
+              <div className="h-48 flex flex-col items-center justify-center text-gray-500 border border-dashed border-gray-800 rounded-lg p-6 text-center">
+                <i className="fas fa-binoculars text-2xl mb-2 opacity-60"></i>
+                <p className="text-sm font-medium text-gray-400">
+                  {isEs ? 'Aún no hay observaciones registradas.' : 'No field observations logged yet.'}
                 </p>
-              </div>
-            ) : isLoadingObservations ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((n) => (
-                  <div
-                    key={n}
-                    className="bg-gray-800/70 border border-gray-700 rounded-lg p-4 animate-pulse space-y-2.5"
-                  >
-                    <div className="flex justify-between">
-                      <div className="h-4 bg-gray-700 rounded w-1/3"></div>
-                      <div className="h-3 bg-gray-700 rounded w-24"></div>
-                    </div>
-                    <div className="h-3 bg-gray-700/80 rounded w-2/3"></div>
-                    <div className="h-3 bg-gray-700/60 rounded w-1/2"></div>
-                  </div>
-                ))}
-              </div>
-            ) : filteredObservations.length === 0 ? (
-              <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center text-gray-400 border border-dashed border-gray-700 rounded-xl p-8">
-                <i className="fas fa-water text-4xl text-gray-600 mb-3"></i>
-                <p className="font-semibold text-gray-300">
-                  {observations.length === 0
-                    ? 'No Sightings Logged Yet'
-                    : 'No Sightings Match Your Filter'}
-                </p>
-                <p className="text-xs text-gray-400 mt-1 max-w-sm">
-                  {observations.length === 0
-                    ? 'Use the notation form on the left to record your first marine fauna observation to this Google Sheet.'
-                    : 'Try clearing your search text or fauna type filter.'}
+                <p className="text-xs mt-1 max-w-sm">
+                  {isEs
+                    ? 'Registra flora o fauna en el formulario de la izquierda o usa "Marcar Avistamiento" desde el mapa.'
+                    : 'Log Baja Sur flora or fauna on the left, or tap "Mark Sighting" directly from the navigation chart.'}
                 </p>
               </div>
             ) : (
-              filteredObservations.map((obs) => (
-                <article
-                  key={`${obs.rowNumber}-${obs.timestamp}-${obs.identification}`}
-                  className={`bg-gray-800/80 border rounded-lg p-4 space-y-2.5 transition-colors ${
-                    editingRowNumber === obs.rowNumber
-                      ? 'border-amber-400/80'
-                      : 'border-gray-700 hover:border-gray-600'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-cyan-900/70 border border-cyan-500/40 text-cyan-200 text-[11px] font-semibold">
-                          {obs.faunaType || 'Unspecified'}
-                        </span>
-                        <h3 className="text-sm font-bold text-white">
-                          {obs.identification || 'Unidentified'}
-                        </h3>
-                        {obs.action && (
-                          <span className="px-2 py-0.5 rounded bg-indigo-900/60 border border-indigo-500/40 text-indigo-200 text-[11px]">
-                            {obs.action}
+              filteredObservations.map((obs) => {
+                const catMeta = OBSERVATION_CATEGORIES.find((c) => c.id === obs.category);
+                return (
+                  <article
+                    key={obs.id}
+                    className="p-3 rounded-lg bg-gray-950/70 border border-gray-800 hover:border-gray-700 transition-colors space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold"
+                            style={{ color: catMeta?.color ?? '#22d3ee' }}
+                          >
+                            <i className={`fas ${catMeta?.icon ?? 'fa-circle'}`}></i>
+                            {isEs ? catMeta?.labelEs : catMeta?.labelEn}
                           </span>
-                        )}
+                          <span className="text-gray-600">·</span>
+                          <span className="text-sm font-bold text-white">{obs.identification}</span>
+                          {obs.scientificName && (
+                            <span className="text-xs italic text-gray-400">({obs.scientificName})</span>
+                          )}
+                          <span className="font-mono text-xs text-cyan-300">×{obs.count || 1}</span>
+                        </div>
+
+                        <p className="text-xs text-gray-400 mt-0.5">
+                          {obs.faunaType}
+                          {obs.action ? ` · ${obs.action}` : ''}
+                          {obs.habitat ? ` · ${obs.habitat}` : ''}
+                        </p>
                       </div>
-                      <p className="text-[11px] text-gray-400 mt-1 font-mono">
-                        {obs.timestamp}
-                        {obs.rowNumber ? ` · Row ${obs.rowNumber}` : ''}
-                      </p>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                            obs.syncStatus === 'synced'
+                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/50'
+                              : 'bg-amber-950 text-amber-300 border border-amber-700/50'
+                          }`}
+                        >
+                          {obs.syncStatus === 'synced' ? 'Synced' : 'Offline'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => startEditObservation(obs)}
+                          className="p-1.5 rounded bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs"
+                          title="Edit"
+                        >
+                          <i className="fas fa-pen"></i>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestDeleteObservation(obs)}
+                          className="p-1.5 rounded bg-gray-800 hover:bg-red-900/60 text-gray-300 hover:text-red-300 text-xs"
+                          title="Delete"
+                        >
+                          <i className="fas fa-trash"></i>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
-                      {obs.rowNumber && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => startEditObservation(obs)}
-                            className="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-xs text-gray-200"
-                            title="Edit sighting row"
-                          >
-                            <i className="fas fa-edit"></i>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => requestDeleteObservation(obs)}
-                            className="px-2 py-1 rounded bg-gray-700 hover:bg-red-700 text-xs text-red-300 hover:text-white"
-                            title="Delete sighting row"
-                          >
-                            <i className="fas fa-trash"></i>
-                          </button>
-                        </>
+                    {obs.notes && <p className="text-xs text-gray-300 leading-relaxed">{obs.notes}</p>}
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 font-mono">
+                      <span>{obs.timestamp}</span>
+                      {obs.gpsCoordinates && (
+                        <span>
+                          <i className="fas fa-map-pin mr-1 text-cyan-500"></i>
+                          {obs.gpsCoordinates}
+                        </span>
                       )}
-                    </div>
-                  </div>
-
-                  {obs.notes && (
-                    <p className="text-xs text-gray-200 leading-relaxed whitespace-pre-wrap bg-gray-900/50 rounded p-2.5 border border-gray-700/60">
-                      {obs.notes}
-                    </p>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-[11px] text-gray-300 pt-1">
-                    <p>
-                      <span className="text-gray-400">GPS:</span>{' '}
-                      <span className="font-mono text-cyan-300">
-                        {obs.gpsCoordinates ||
-                          (obs.lat !== null && obs.lon !== null
-                            ? `${obs.lat.toFixed(5)}, ${obs.lon.toFixed(5)}`
-                            : '—')}
-                      </span>
-                    </p>
-                    <p>
-                      <span className="text-gray-400">Observer:</span> {obs.observerName || '—'}
-                    </p>
-                    <p>
-                      <span className="text-gray-400">Boat:</span> {obs.boatName || '—'}
-                    </p>
-                    <p>
-                      <span className="text-gray-400">Captain:</span> {obs.captainName || '—'}
-                    </p>
-                    <p>
-                      <span className="text-gray-400">Guide:</span> {obs.guideName || '—'}
-                    </p>
-                    {obs.photoUrl && (
-                      <p>
-                        <span className="text-gray-400">Photo:</span>{' '}
+                      {obs.observerName && <span className="font-sans">By: {obs.observerName}</span>}
+                      {obs.weatherSnapshot && <span className="font-sans text-gray-400">{obs.weatherSnapshot}</span>}
+                      {obs.photoUrl && (
                         <a
                           href={obs.photoUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-cyan-300 hover:text-cyan-200 underline"
+                          className="font-sans text-cyan-400 hover:underline"
                         >
-                          <i className="fas fa-image mr-1"></i>
-                          {obs.photoFileName || 'View Photo in Drive'}
+                          <i className="fas fa-image mr-1"></i>Photo
                         </a>
-                      </p>
-                    )}
-                  </div>
-                </article>
-              ))
+                      )}
+                      {!obs.photoUrl && obs.localPhotoBlobKey && (
+                        <span className="font-sans text-amber-300">
+                          <i className="fas fa-image mr-1"></i>Local photo queued
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })
             )}
           </div>
         </div>
       </div>
 
-      {/* Explicit Confirmation Modal for all Mutating Google Workspace Operations */}
+      {/* Explicit Confirmation Modal for Google Sheets/Drive & Deletes */}
       {confirmDialog && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-gray-800 border border-gray-600 rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
-            <div className="p-4 border-b border-gray-700 flex items-center justify-between">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <i
-                  className={`fas ${
-                    confirmDialog.variant === 'danger'
-                      ? 'fa-exclamation-triangle text-red-400'
-                      : 'fa-check-circle text-cyan-400'
-                  }`}
-                ></i>
-                {confirmDialog.title}
-              </h3>
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="max-w-md w-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-white">{confirmDialog.title}</h3>
+              <p className="text-xs text-gray-300 mt-1">{confirmDialog.description}</p>
+            </div>
+
+            <dl className="bg-gray-950 border border-gray-800 rounded-lg p-3 space-y-1.5 text-xs">
+              {confirmDialog.details.map((d, idx) => (
+                <div key={idx} className="flex justify-between gap-3">
+                  <dt className="text-gray-400 shrink-0">{d.label}</dt>
+                  <dd className="text-gray-100 text-right font-medium truncate">{d.value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setConfirmDialog(null)}
                 disabled={isSubmitting}
-                className="text-gray-400 hover:text-white text-xl leading-none"
+                className="px-3.5 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200"
               >
-                &times;
-              </button>
-            </div>
-
-            <div className="p-4 space-y-3">
-              <p className="text-xs text-gray-300 leading-relaxed">{confirmDialog.description}</p>
-              <div className="bg-gray-900/70 border border-gray-700 rounded-lg p-3 space-y-1.5 text-xs">
-                {confirmDialog.details.map((item) => (
-                  <div key={item.label} className="flex justify-between gap-3">
-                    <span className="text-gray-400 shrink-0">{item.label}:</span>
-                    <span className="text-gray-100 text-right break-words">{item.value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="p-4 bg-gray-900/60 border-t border-gray-700 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDialog(null)}
-                disabled={isSubmitting}
-                className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-xs font-semibold text-gray-200 disabled:opacity-50"
-              >
-                Cancel
+                {isEs ? 'Cancelar' : 'Cancel'}
               </button>
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={async () => {
-                  const actionFn = confirmDialog.onConfirm;
+                  const fn = confirmDialog.onConfirm;
                   setConfirmDialog(null);
-                  await actionFn();
+                  await fn();
                 }}
-                className={`px-4 py-2 rounded-lg text-xs font-bold text-white transition-colors disabled:opacity-50 ${
+                className={`px-4 py-2 rounded-lg text-xs font-bold text-white ${
                   confirmDialog.variant === 'danger'
                     ? 'bg-red-600 hover:bg-red-500'
                     : 'bg-cyan-600 hover:bg-cyan-500'

@@ -1,93 +1,192 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import { NavigationContext } from '../App';
 import { LogEntry } from '../types';
+import { exportNavLogCSV } from '../services/exportService';
 
 interface NavLogPanelProps {
-    onClose: () => void;
+  onClose: () => void;
 }
 
 const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
-    const navData = useContext(NavigationContext);
-    if (!navData) return null;
+  const navData = useContext(NavigationContext);
+  const [noteInput, setNoteInput] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
 
-    const { navLog, clearNavLog } = navData;
+  if (!navData) return null;
 
-    const handleExport = () => {
-        if (navLog.length === 0) {
-            alert("Log is empty. Nothing to export.");
-            return;
-        }
-        const headers = "Timestamp,Latitude,Longitude,SOG (kn),COG (°),Depth (m),Wind Speed (kn)\n";
-        const rows = navLog.map(entry => 
-            [
-                new Date(entry.timestamp).toISOString(),
-                entry.lat.toFixed(6),
-                entry.lon.toFixed(6),
-                entry.sog.toFixed(1),
-                entry.cog.toFixed(0),
-                entry.depth.toFixed(1),
-                entry.windSpeed.toFixed(0)
-            ].join(',')
-        ).join('\n');
+  const { navLog, addManualLogNote, clearNavLog, operationMode, language } = navData;
+  const isEs = language === 'es';
+  const isLand = operationMode === 'land';
 
-        const csvContent = headers + rows;
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
+  const handleAddNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = noteInput.trim();
+    if (!clean) return;
+    addManualLogNote(clean);
+    setNoteInput('');
+  };
 
-        const url = URL.createObjectURL(blob);
-        link.setAttribute('href', url);
-        link.setAttribute('download', `AuraNav_Log_${new Date().toISOString().split('T')[0]}.csv`);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-    };
+  return (
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3">
+      <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-5xl flex flex-col h-[84vh]">
+        <header className="flex flex-wrap justify-between items-center gap-2 p-4 border-b border-gray-800">
+          <div>
+            <h2 className="text-lg font-bold text-cyan-300">
+              <i className="fas fa-book-open mr-2"></i>
+              {isEs ? 'Bitácora de Expedición (Persistente)' : 'Persistent Expedition Logbook'}
+            </h2>
+            <p className="text-xs text-gray-400">
+              {isEs
+                ? 'Registro automático cada minuto + notas manuales del capitán/tripulación guardadas sin conexión.'
+                : 'Auto-logged every minute + manual Captain/Crew entries persisted offline in IndexedDB.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => exportNavLogCSV(navLog)}
+              disabled={navLog.length === 0}
+              className="px-3 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-emerald-300 disabled:opacity-40"
+            >
+              <i className="fas fa-file-csv mr-1.5"></i>Export CSV
+            </button>
+            {!confirmClear ? (
+              <button
+                type="button"
+                onClick={() => setConfirmClear(true)}
+                disabled={navLog.length === 0}
+                className="px-3 py-1.5 rounded-md bg-gray-800 hover:bg-red-900/60 border border-gray-700 text-xs font-semibold text-red-300 disabled:opacity-40"
+              >
+                <i className="fas fa-trash mr-1"></i>
+                {isEs ? 'Limpiar' : 'Clear'}
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-500/50 rounded-md px-2 py-1 text-xs">
+                <span className="text-red-200">{isEs ? '¿Confirmar?' : 'Clear all?'}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearNavLog();
+                    setConfirmClear(false);
+                  }}
+                  className="px-2 py-0.5 rounded bg-red-600 text-white font-bold"
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClear(false)}
+                  className="px-2 py-0.5 rounded bg-gray-800 text-gray-300"
+                >
+                  No
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-gray-400 hover:text-white text-2xl leading-none px-1"
+              aria-label="Close"
+            >
+              &times;
+            </button>
+          </div>
+        </header>
 
-    return (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
-            <div className="bg-gray-800 border border-gray-700 rounded-lg shadow-2xl w-full max-w-4xl m-4 flex flex-col h-[80vh]">
-                <header className="flex justify-between items-center p-4 border-b border-gray-700">
-                    <h2 className="text-xl font-bold text-cyan-300"><i className="fas fa-book-open mr-2"></i>Navigation Log</h2>
-                    <div className="space-x-2">
-                        <button onClick={handleExport} className="text-gray-300 hover:text-white" title="Export as CSV"><i className="fas fa-file-csv"></i></button>
-                        <button onClick={clearNavLog} className="text-red-400 hover:text-red-300" title="Clear Log"><i className="fas fa-trash"></i></button>
-                        <button onClick={onClose} className="text-gray-400 hover:text-white text-2xl leading-none">&times;</button>
-                    </div>
-                </header>
-                <div className="p-4 flex-grow overflow-y-auto">
-                    {navLog.length > 0 ? (
-                        <table className="w-full text-sm text-left text-gray-400">
-                            <thead className="text-xs text-cyan-300 uppercase bg-gray-700/50 sticky top-0">
-                                <tr>
-                                    <th scope="col" className="px-4 py-2">Time</th>
-                                    <th scope="col" className="px-4 py-2">Position</th>
-                                    <th scope="col" className="px-4 py-2 text-right">SOG</th>
-                                    <th scope="col" className="px-4 py-2 text-right">COG</th>
-                                    <th scope="col" className="px-4 py-2 text-right">Depth</th>
-                                    <th scope="col" className="px-4 py-2 text-right">Wind</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {navLog.slice().reverse().map((entry: LogEntry) => (
-                                    <tr key={entry.timestamp} className="border-b border-gray-700 hover:bg-gray-700/30">
-                                        <td className="px-4 py-2 font-mono">{new Date(entry.timestamp).toLocaleTimeString()}</td>
-                                        <td className="px-4 py-2 font-mono">{entry.lat.toFixed(4)}, {entry.lon.toFixed(4)}</td>
-                                        <td className="px-4 py-2 font-mono text-right">{entry.sog.toFixed(1)} kn</td>
-                                        <td className="px-4 py-2 font-mono text-right">{entry.cog.toFixed(0)}°</td>
-                                        <td className="px-4 py-2 font-mono text-right">{entry.depth.toFixed(1)} m</td>
-                                        <td className="px-4 py-2 font-mono text-right">{entry.windSpeed.toFixed(0)} kn</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    ) : (
-                        <p className="text-center text-gray-500 pt-16">Navigation log is empty. Data is recorded automatically every minute.</p>
-                    )}
-                </div>
-            </div>
+        {/* Manual Captain/Crew Note Input */}
+        <form
+          onSubmit={handleAddNote}
+          className="px-4 py-3 bg-gray-950/70 border-b border-gray-800 flex flex-wrap gap-2"
+        >
+          <input
+            type="text"
+            value={noteInput}
+            onChange={(e) => setNoteInput(e.target.value)}
+            placeholder={
+              isEs
+                ? 'Agregar nota manual de bitácora (ej. cambio de guardia, entrada a ANP, revisión de equipo)...'
+                : 'Add timestamped manual log entry (e.g., watch change, park check-in, weather shift)...'
+            }
+            className="flex-1 min-w-[220px] bg-gray-900 border border-gray-700 rounded-md px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+          />
+          <button
+            type="submit"
+            disabled={!noteInput.trim()}
+            className="px-4 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white disabled:opacity-40"
+          >
+            <i className="fas fa-plus mr-1.5"></i>
+            {isEs ? 'Registrar Nota' : 'Log Entry'}
+          </button>
+        </form>
+
+        <div className="p-4 flex-grow overflow-y-auto">
+          {navLog.length > 0 ? (
+            <table className="w-full text-xs text-left text-gray-300">
+              <thead className="text-[11px] text-cyan-300 uppercase bg-gray-950 sticky top-0">
+                <tr>
+                  <th className="px-3 py-2">Time</th>
+                  <th className="px-3 py-2">Position (WGS-84)</th>
+                  <th className="px-3 py-2 text-right">{isLand ? 'Speed' : 'SOG'}</th>
+                  <th className="px-3 py-2 text-right">COG</th>
+                  <th className="px-3 py-2 text-right">{isLand ? 'Elev' : 'Depth'}</th>
+                  <th className="px-3 py-2 text-right">Wind</th>
+                  <th className="px-3 py-2">Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-800">
+                {navLog
+                  .slice()
+                  .reverse()
+                  .map((entry: LogEntry) => {
+                    const entryLand = entry.mode === 'land';
+                    return (
+                      <tr
+                        key={entry.timestamp}
+                        className={entry.manual ? 'bg-cyan-950/25' : 'hover:bg-gray-800/40'}
+                      >
+                        <td className="px-3 py-2 font-mono tabular-nums whitespace-nowrap">
+                          {new Date(entry.timestamp).toLocaleTimeString()}
+                        </td>
+                        <td className="px-3 py-2 font-mono tabular-nums whitespace-nowrap">
+                          {entry.lat.toFixed(4)}, {entry.lon.toFixed(4)}
+                        </td>
+                        <td className="px-3 py-2 font-mono tabular-nums text-right whitespace-nowrap">
+                          {entryLand
+                            ? `${(entry.sog * 1.852).toFixed(0)} km/h`
+                            : `${entry.sog.toFixed(1)} kn`}
+                        </td>
+                        <td className="px-3 py-2 font-mono tabular-nums text-right">
+                          {entry.cog.toFixed(0)}°
+                        </td>
+                        <td className="px-3 py-2 font-mono tabular-nums text-right whitespace-nowrap">
+                          {entryLand
+                            ? entry.altitude != null
+                              ? `${entry.altitude.toFixed(0)} m`
+                              : '—'
+                            : `${entry.depth.toFixed(1)} m`}
+                        </td>
+                        <td className="px-3 py-2 font-mono tabular-nums text-right whitespace-nowrap">
+                          {entry.windSpeed.toFixed(0)} kn
+                        </td>
+                        <td className="px-3 py-2 text-gray-200">
+                          {entry.note || (entry.manual ? 'Manual Entry' : 'Auto fix')}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          ) : (
+            <p className="text-center text-gray-500 pt-16 text-sm">
+              {isEs
+                ? 'La bitácora está vacía. Se registrará automáticamente cada minuto o puedes agregar notas manuales.'
+                : 'Expedition logbook is empty. Auto-logs record every minute, or add a manual entry above.'}
+            </p>
+          )}
         </div>
-    );
+      </div>
+    </div>
+  );
 };
 
 export default NavLogPanel;

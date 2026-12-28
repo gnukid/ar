@@ -9,9 +9,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 
 export const SCOPES = [
-  'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/drive.file',
-  'https://www.googleapis.com/auth/drive.metadata.readonly',
 ];
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);

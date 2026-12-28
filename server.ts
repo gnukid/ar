@@ -10,6 +10,7 @@ const __dirname = path.dirname(__filename);
 
 const ROUTE_ADVICE_MODEL = 'gemini-4-hydrogen';
 const DYNAMIC_ADVICE_MODEL = 'gemini-3.5-flash-lite';
+const VISION_ID_MODEL = 'gemini-helium';
 
 interface WaypointInput {
   name: string;
@@ -43,6 +44,45 @@ interface RouteInput {
   waypoints?: Array<{ name?: unknown }>;
 }
 
+interface CachedWeatherEntry {
+  expiresAt: number;
+  payload: Record<string, unknown>;
+}
+
+const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
+const weatherCache = new Map<string, CachedWeatherEntry>();
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_BASE64_LENGTH = 8 * 1024 * 1024; // ~6MB decoded image
+
+const SPECIES_ID_SCHEMA = {
+  type: 'object',
+  properties: {
+    category: {
+      type: 'string',
+      enum: ['marine_fauna', 'terrestrial_fauna', 'coastal_flora', 'terrestrial_flora'],
+    },
+    group: { type: 'string' },
+    commonNameEn: { type: 'string' },
+    commonNameEs: { type: 'string' },
+    scientificName: { type: 'string' },
+    confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+    suggestedActionOrPhenology: { type: 'string' },
+    bcsNotes: { type: 'string' },
+    conservationNote: { type: 'string' },
+  },
+  required: [
+    'category',
+    'group',
+    'commonNameEn',
+    'commonNameEs',
+    'scientificName',
+    'confidence',
+    'suggestedActionOrPhenology',
+    'bcsNotes',
+  ],
+};
+
 let cachedAi: GoogleGenAI | null = null;
 let cachedKey: string | undefined;
 
@@ -67,6 +107,19 @@ function getAiClient(): GoogleGenAI {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
+}
+
+function mapWmoCodeToLabel(code: unknown): string {
+  const n = typeof code === 'number' ? code : -1;
+  if (n === 0) return 'Clear Sky';
+  if (n === 1 || n === 2) return 'Partly Cloudy';
+  if (n === 3) return 'Overcast';
+  if (n === 45 || n === 48) return 'Coastal Fog';
+  if (n >= 51 && n <= 57) return 'Light Drizzle';
+  if (n >= 61 && n <= 65) return 'Rain';
+  if (n >= 80 && n <= 82) return 'Rain Showers';
+  if (n >= 95) return 'Thunderstorm';
+  return 'Fair Conditions';
 }
 
 function getErrorStatus(error: unknown): number {
@@ -101,7 +154,6 @@ async function generateTextWithRetry(
     } catch (error) {
       lastError = error;
       const status = getErrorStatus(error);
-      // Do not retry 429 quota exhaustion; only retry transient server errors
       const isRetryable = status === 500 || status === 503;
       if (!isRetryable || attempt === maxRetries) {
         throw error;
@@ -136,7 +188,7 @@ async function startServer() {
   const port = Number(process.env.PORT) || 3000;
 
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok' });
@@ -152,8 +204,125 @@ async function startServer() {
     });
   });
 
+  // Live Weather & Marine Conditions Proxy (Open-Meteo, allowlisted hostnames only)
+  app.get('/api/weather', async (req: Request, res: Response) => {
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    const mode = req.query.mode === 'land' ? 'land' : 'marine';
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      res.status(400).json({ error: 'Valid lat (-90..90) and lon (-180..180) query parameters are required.' });
+      return;
+    }
+
+    const cacheKey = `${mode}:${lat.toFixed(2)}:${lon.toFixed(2)}`;
+    const cached = weatherCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json(cached.payload);
+      return;
+    }
+
+    try {
+      const forecastUrl = new URL('https://api.open-meteo.com/v1/forecast');
+      forecastUrl.searchParams.set('latitude', lat.toFixed(4));
+      forecastUrl.searchParams.set('longitude', lon.toFixed(4));
+      forecastUrl.searchParams.set(
+        'current',
+        'temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,uv_index'
+      );
+      forecastUrl.searchParams.set('wind_speed_unit', 'kn');
+      forecastUrl.searchParams.set('timezone', 'auto');
+
+      const forecastPromise = fetch(forecastUrl.toString(), {
+        signal: AbortSignal.timeout(5000),
+      }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Forecast HTTP ${r.status}`))));
+
+      const marinePromise =
+        mode === 'marine'
+          ? (() => {
+              const marineUrl = new URL('https://marine-api.open-meteo.com/v1/marine');
+              marineUrl.searchParams.set('latitude', lat.toFixed(4));
+              marineUrl.searchParams.set('longitude', lon.toFixed(4));
+              marineUrl.searchParams.set('current', 'wave_height,ocean_current_velocity,ocean_current_direction');
+              marineUrl.searchParams.set('timezone', 'auto');
+              return fetch(marineUrl.toString(), {
+                signal: AbortSignal.timeout(5000),
+              })
+                .then((r) => (r.ok ? r.json() : null))
+                .catch(() => null);
+            })()
+          : Promise.resolve(null);
+
+      const [forecastData, marineData] = await Promise.all([forecastPromise, marinePromise]);
+      const cur = (forecastData as { current?: Record<string, unknown> })?.current ?? {};
+      const mar = (marineData as { current?: Record<string, unknown> } | null)?.current ?? {};
+
+      const windSpeed = typeof cur.wind_speed_10m === 'number' && Number.isFinite(cur.wind_speed_10m)
+        ? Number(cur.wind_speed_10m.toFixed(1))
+        : 10;
+      const windGusts = typeof cur.wind_gusts_10m === 'number' && Number.isFinite(cur.wind_gusts_10m)
+        ? Number(cur.wind_gusts_10m.toFixed(1))
+        : undefined;
+      const windDirection = typeof cur.wind_direction_10m === 'number' && Number.isFinite(cur.wind_direction_10m)
+        ? Math.round(cur.wind_direction_10m)
+        : 270;
+      const temperatureC = typeof cur.temperature_2m === 'number' && Number.isFinite(cur.temperature_2m)
+        ? Number(cur.temperature_2m.toFixed(1))
+        : undefined;
+      const uvIndex = typeof cur.uv_index === 'number' && Number.isFinite(cur.uv_index)
+        ? Number(cur.uv_index.toFixed(1))
+        : null;
+      const waveHeightM =
+        mode === 'marine' && typeof mar.wave_height === 'number' && Number.isFinite(mar.wave_height)
+          ? Number(mar.wave_height.toFixed(2))
+          : null;
+      // Open-Meteo ocean_current_velocity is km/h; convert to knots (1 kn = 1.852 km/h)
+      const currentSpeed =
+        mode === 'marine' &&
+        typeof mar.ocean_current_velocity === 'number' &&
+        Number.isFinite(mar.ocean_current_velocity)
+          ? Number((mar.ocean_current_velocity / 1.852).toFixed(2))
+          : 0;
+      const currentDirection =
+        mode === 'marine' &&
+        typeof mar.ocean_current_direction === 'number' &&
+        Number.isFinite(mar.ocean_current_direction)
+          ? Math.round(mar.ocean_current_direction)
+          : 0;
+
+      const payload = {
+        windSpeed,
+        windGusts,
+        windDirection,
+        currentSpeed,
+        currentDirection,
+        temperatureC,
+        waveHeightM,
+        uvIndex,
+        conditionLabel: mapWmoCodeToLabel(cur.weather_code),
+        source: 'live',
+        lastUpdated: Date.now(),
+      };
+
+      if (weatherCache.size > 200) {
+        weatherCache.clear();
+      }
+      weatherCache.set(cacheKey, {
+        expiresAt: Date.now() + WEATHER_CACHE_TTL_MS,
+        payload,
+      });
+
+      res.json(payload);
+    } catch (error) {
+      console.warn('Weather proxy fetch failed:', error instanceof Error ? error.message : error);
+      res.status(502).json({ error: 'Unable to fetch live weather conditions right now.' });
+    }
+  });
+
   app.post('/api/gemini/route-advice', async (req: Request, res: Response) => {
     const rawWaypoints = req.body?.waypoints;
+    const mode = req.body?.mode === 'land' ? 'land' : 'marine';
+    const language = req.body?.language === 'es' ? 'es' : 'en';
 
     if (!Array.isArray(rawWaypoints)) {
       res.status(400).json({ error: 'Invalid waypoints payload.' });
@@ -161,7 +330,12 @@ async function startServer() {
     }
 
     if (rawWaypoints.length < 2) {
-      res.json({ advice: 'Please plan a route with at least two waypoints to get advice.' });
+      res.json({
+        advice:
+          language === 'es'
+            ? 'Planifica una ruta con al menos dos puntos de ruta para recibir recomendaciones.'
+            : 'Please plan a route with at least two waypoints to get advice.',
+      });
       return;
     }
 
@@ -193,19 +367,40 @@ async function startServer() {
       .map((wp, index) => `  ${index + 1}. ${wp.name} (Lat: ${wp.lat.toFixed(4)}, Lon: ${wp.lon.toFixed(4)})`)
       .join('\n');
 
-    const prompt = `
-    You are an expert marine navigator AI assistant providing advice for recreational boaters.
-    Analyze the following planned sea route and provide a concise summary of potential navigational considerations.
+    const langDirective =
+      language === 'es'
+        ? 'Respond completely in clear Spanish. Start your response with "Análisis de Ruta:"'
+        : 'Respond in clear English. Start your response with "Route Analysis:"';
 
-    The route consists of the following waypoints:
+    const prompt =
+      mode === 'land'
+        ? `
+    You are an expert Baja California Sur overland touring, desert safety, and Citizen Science field guide.
+    Analyze the following planned land vehicle route and provide a concise briefing for drivers and wildlife observers.
+
+    Waypoints:
     ${routeDescription}
 
-    Based on this route, provide brief advice covering:
-    1.  **Potential Navigational Hazards:** Mention any well-known shoals, reefs, high-traffic areas, or tricky currents based on general maritime knowledge of these coordinates.
-    2.  **General Weather Patterns:** Briefly describe typical wind and sea conditions for this general area, if identifiable (e.g., "This area is known for strong afternoon sea breezes").
-    3.  **Points of Interest:** Suggest one or two notable landmarks, scenic spots, or good anchorages along the way.
+    Cover briefly:
+    1. **Road & Terrain Hazards:** Unpaved/brecha tracks, arroyo/flash-flood washouts, remote cell coverage gaps, fuel/water planning.
+    2. **Weather & Exposure:** Heat, UV, desert wind, or mountain elevation considerations for this region.
+    3. **Flora & Fauna Observation Highlights:** Notable habitats (cardón desert, oasis, sierra oak-pine, coastal dunes) and CONANP conservation etiquette.
 
-    Keep the response clear, concise, and easy for a non-professional to understand. Start your response with "Route Analysis:"
+    ${langDirective}
+  `
+        : `
+    You are an expert Baja California Sur marine navigator and Citizen Science expedition advisor.
+    Analyze the following planned sea route and provide a concise briefing for captains, crew, and wildlife observers.
+
+    Waypoints:
+    ${routeDescription}
+
+    Cover briefly:
+    1. **Navigational Hazards:** Reefs, shallow channels, swell exposure, local winds (e.g., Coromuel or northerly breezes), or boat traffic.
+    2. **Sea & Weather Patterns:** Typical wind/swell patterns and safe weather window reminders for this area.
+    3. **Protected Areas & Wildlife:** Relevant CONANP marine parks, NOM-131-SEMARNAT whale/wildlife distance reminders, and notable observation spots or anchorages.
+
+    ${langDirective}
   `;
 
     try {
@@ -230,6 +425,8 @@ async function startServer() {
     const rawAisTargets = req.body?.aisTargets;
     const rawActiveRoute = req.body?.activeRoute as RouteInput | null | undefined;
     const rawWeather = req.body?.weather;
+    const mode = req.body?.mode === 'land' ? 'land' : 'marine';
+    const language = req.body?.language === 'es' ? 'es' : 'en';
 
     if (
       typeof rawOwnShip !== 'object' ||
@@ -297,16 +494,6 @@ async function startServer() {
       currentDirection: rawWeather.currentDirection,
     };
 
-    const aisData =
-      aisTargets.length > 0
-        ? aisTargets
-            .map(
-              (t) =>
-                `  - ${t.name}: SOG ${t.sog.toFixed(1)}kn, COG ${t.cog.toFixed(0)}°, CPA ${t.cpa.toFixed(1)}NM, TCPA ${t.tcpa.toFixed(0)}min.`
-            )
-            .join('\n')
-        : '  - No targets in range.';
-
     const firstWaypointName =
       rawActiveRoute &&
       Array.isArray(rawActiveRoute.waypoints) &&
@@ -318,11 +505,37 @@ async function startServer() {
       ? ` approaching waypoint "${firstWaypointName}".`
       : ' not following a specific route.';
 
-    const prompt = `
-    You are an AI First Mate providing real-time, concise navigation advice for a vessel.
-    Analyze the current situation and provide the single most critical, actionable hint for the captain.
-    Focus on immediate safety (collision avoidance), then significant weather changes, then route efficiency.
-    If there are no immediate issues, state "All clear. Monitor conditions."
+    const langLine =
+      language === 'es'
+        ? 'Reply in Spanish in 1 short sentence (max 18 words). No preamble.'
+        : 'Reply in English in 1 short sentence (max 18 words). No preamble.';
+
+    let prompt = '';
+    if (mode === 'land') {
+      const speedKmh = ownShip.sog * 1.852;
+      const windKmh = weather.windSpeed * 1.852;
+      prompt = `
+    You are a concise field co-driver assisting an overland citizen science vehicle in Baja California Sur.
+    Situation: Position (${ownShip.lat.toFixed(4)}, ${ownShip.lon.toFixed(4)}), Speed ${speedKmh.toFixed(0)} km/h, Heading ${ownShip.cog.toFixed(0)}°${routeData}
+    Wind: ${windKmh.toFixed(0)} km/h from ${weather.windDirection.toFixed(0)}°.
+    Provide one brief safety or field-touring cue (e.g., dust/wind caution, wildlife crossing, fuel/water check, or all clear).
+    ${langLine}
+      `;
+    } else {
+      const aisData =
+        aisTargets.length > 0
+          ? aisTargets
+              .map(
+                (t) =>
+                  `  - ${t.name}: SOG ${t.sog.toFixed(1)}kn, COG ${t.cog.toFixed(0)}°, CPA ${t.cpa.toFixed(1)}NM, TCPA ${t.tcpa.toFixed(0)}min.`
+              )
+              .join('\n')
+          : '  - No targets in range.';
+
+      prompt = `
+    You are an AI First Mate providing real-time, concise marine navigation advice in Baja California Sur.
+    Focus on immediate safety (collision avoidance CPA < 1.0 NM & TCPA < 10 min), then wind/sea changes, then route efficiency.
+    If there are no immediate issues, state "${language === 'es' ? 'Despejado. Mantener vigilancia y rumbo.' : 'All clear. Monitor conditions.'}"
 
     Current Situation:
     - Own Ship: Position (${ownShip.lat.toFixed(4)}, ${ownShip.lon.toFixed(4)}), SOG ${ownShip.sog.toFixed(1)}kn, COG ${ownShip.cog.toFixed(0)}°${routeData}
@@ -330,17 +543,9 @@ async function startServer() {
     - Nearby Vessels (AIS):
 ${aisData}
 
-    Prioritize warnings for vessels with CPA (Closest Point of Approach) under 1.0 NM and TCPA (Time to CPA) under 10 minutes.
-    Keep the advice extremely brief, like a verbal command from a crew member. No preamble.
-
-    Example outputs:
-    - "Collision risk with OCEAN DREAM. Advise turn to starboard."
-    - "Wind shifting to port bow. Expect increased heeling."
-    - "Cross-current increasing. Adjust heading to maintain course."
-    - "All clear. Monitor conditions."
-
-    Your advice:
-  `;
+    ${langLine}
+      `;
+    }
 
     try {
       const advice = (await generateTextWithRetry(prompt, DYNAMIC_ADVICE_MODEL)).trim();
@@ -351,6 +556,98 @@ ${aisData}
         console.warn('Dynamic nav advice quota limit reached (429).');
       } else {
         console.error('Error fetching dynamic advice from Gemini API:', error);
+      }
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Optional AI-Assisted Flora & Fauna Photo Identification (Gemini Vision via Interactions API)
+  app.post('/api/gemini/identify-species', async (req: Request, res: Response) => {
+    const rawBase64 = req.body?.imageBase64;
+    const mimeType = req.body?.mimeType;
+    const operationMode = req.body?.operationMode === 'land' ? 'land' : 'marine';
+    const language = req.body?.language === 'es' ? 'es' : 'en';
+    const lat = req.body?.lat;
+    const lon = req.body?.lon;
+
+    if (typeof mimeType !== 'string' || !ALLOWED_IMAGE_MIMES.has(mimeType)) {
+      res.status(400).json({ error: 'Unsupported image type. Use JPEG, PNG, or WebP.' });
+      return;
+    }
+
+    if (typeof rawBase64 !== 'string' || rawBase64.trim().length < 64) {
+      res.status(400).json({ error: 'A valid base64-encoded image is required.' });
+      return;
+    }
+
+    const cleanBase64 = rawBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, '').trim();
+    if (cleanBase64.length > MAX_BASE64_LENGTH || !/^[A-Za-z0-9+/=]+$/.test(cleanBase64)) {
+      res.status(400).json({ error: 'Image payload is too large or malformed.' });
+      return;
+    }
+
+    const coordHint =
+      isFiniteNumber(lat) && isFiniteNumber(lon)
+        ? `GPS location: ${lat.toFixed(4)}, ${lon.toFixed(4)} (Baja California Sur, Mexico region).`
+        : 'Region: Baja California Sur, Mexico (Sea of Cortez / Pacific coast / Sonoran desert).';
+
+    const promptText = `You are a field biologist assisting Citizen Science observers in Baja California Sur, Mexico.
+Analyze this field photograph and suggest the most likely Flora or Fauna identification for human verification.
+Context: ${operationMode === 'marine' ? 'Marine / coastal expedition' : 'Overland / terrestrial expedition'}. ${coordHint}
+Write bcsNotes and conservationNote in ${language === 'es' ? 'Spanish' : 'English'}.
+Rules:
+- Pick category strictly from: marine_fauna, terrestrial_fauna, coastal_flora, terrestrial_flora.
+- Provide concise group name (e.g., Whale, Sea Turtle, Cactus / Succulent, Mangrove, Raptor / Desert Bird).
+- Provide both English and Spanish common names and binomial scientificName (or genus/family if uncertain).
+- Set confidence honestly ("high", "medium", or "low")—use "low" if blurry, distant, or not clearly an organism.
+- Provide suggestedActionOrPhenology (e.g., "Breaching / Surface Active", "Flowering / Blooming", "Perching / Resting").
+- Keep bcsNotes to 1-2 brief sentences on distinguishing field marks in Baja California Sur.
+- Include conservationNote if protected under NOM-059-SEMARNAT, NOM-131-SEMARNAT, or CITES (or empty string if none).`;
+
+    try {
+      const ai = getAiClient();
+      const interaction = await ai.interactions.create({
+        model: VISION_ID_MODEL,
+        store: false,
+        input: [
+          {
+            type: 'image',
+            mime_type: mimeType as 'image/jpeg' | 'image/png' | 'image/webp',
+            data: cleanBase64,
+          },
+          {
+            type: 'text',
+            text: promptText,
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: SPECIES_ID_SCHEMA,
+        },
+      });
+
+      const rawText =
+        typeof (interaction as { output_text?: unknown }).output_text === 'string'
+          ? (interaction as { output_text: string }).output_text
+          : '';
+
+      if (!rawText) {
+        res.status(502).json({ error: 'AI identification returned an empty response.' });
+        return;
+      }
+
+      const parsed = JSON.parse(rawText);
+      res.json({ suggestion: parsed });
+    } catch (error) {
+      const { status, message } = formatApiErrorMessage(
+        error,
+        'Could not identify species from this photo right now. Please enter details manually.'
+      );
+      if (status === 429) {
+        console.warn('Species photo ID quota limit reached (429).');
+      } else {
+        console.error('Error identifying species with Gemini Vision:', error);
       }
       res.status(status).json({ error: message });
     }
@@ -367,8 +664,28 @@ ${aisData}
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
+    });
+    app.get('/@vite/client', async (_req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result) {
+          next();
+          return;
+        }
+        const patched = result.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR WebSocket disabled when server.hmr is false */'
+          )
+          .replace('throw new Error("send was called before connect");', 'return;')
+          .replace('throw new Error("invoke was called before connect");', 'return;');
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.send(patched);
+      } catch (err) {
+        next(err);
+      }
     });
     app.use(vite.middlewares);
   } else {

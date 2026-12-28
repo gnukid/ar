@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   APIProvider,
   Map as GoogleMap,
@@ -10,17 +10,38 @@ import {
   APILoadingStatus,
   type MapCameraChangedEvent,
 } from '@vis.gl/react-google-maps';
-import { AisTarget, AnchorStatus, OwnShipData, Route, Waypoint } from '../types';
+import {
+  AisTarget,
+  AnchorStatus,
+  CitizenScienceObservation,
+  Language,
+  OperationMode,
+  OwnShipData,
+  ProtectedAreaZone,
+  Route,
+  SurveyTransect,
+  TrackRecording,
+  VisualOptions,
+  Waypoint,
+} from '../types';
+import { OBSERVATION_CATEGORIES } from '../data/bajaSurData';
 
 export type GoogleMapTypeId = 'hybrid' | 'satellite' | 'roadmap' | 'terrain';
 
 interface MarineGoogleMapProps {
+  operationMode: OperationMode;
+  language: Language;
   ownShip: OwnShipData;
   aisTargets: AisTarget[];
   activeRoute: Route | null;
   mobWaypoint: { lat: number; lon: number } | null;
   anchorStatus: AnchorStatus;
   cpaAlarmTargetIds: Set<string | undefined>;
+  sightings: CitizenScienceObservation[];
+  protectedAreas: ProtectedAreaZone[];
+  activeTrack: TrackRecording | null;
+  transects: SurveyTransect[];
+  visualOptions: VisualOptions;
   isFollowing: boolean;
   onUserPan: () => void;
   zoom: number;
@@ -33,41 +54,70 @@ interface MarineGoogleMapProps {
 const BUILD_TIME_GOOGLE_MAPS_API_KEY =
   (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
 
-const OwnShipAdvancedMarker: React.FC<{ ownShip: OwnShipData }> = ({ ownShip }) => {
+const OwnShipAdvancedMarker: React.FC<{
+  ownShip: OwnShipData;
+  operationMode: OperationMode;
+}> = ({ ownShip, operationMode }) => {
   const [markerRef, marker] = useAdvancedMarkerRef();
   const [open, setOpen] = useState(false);
+
+  const isLand = operationMode === 'land';
+  const speedDisplay = isLand
+    ? `${(ownShip.sog * 1.852).toFixed(1)} km/h`
+    : `${ownShip.sog.toFixed(1)} kn`;
 
   return (
     <>
       <AdvancedMarker
         ref={markerRef}
         position={{ lat: ownShip.lat, lng: ownShip.lon }}
-        title="Own Ship"
+        title={isLand ? 'Field Vehicle' : 'Own Vessel'}
         zIndex={100}
         onClick={() => setOpen(true)}
       >
         <div
-          className="cursor-pointer drop-shadow-[0_0_6px_rgba(34,211,238,0.9)]"
+          className="cursor-pointer drop-shadow-[0_0_6px_rgba(34,211,238,0.85)]"
           style={{ transform: `rotate(${ownShip.heading}deg)` }}
         >
-          <svg width="28" height="32" viewBox="-12 -18 24 32">
-            <path
-              d="M0 -15 L 8 10 L 0 5 L -8 10 Z"
-              fill="#22d3ee"
-              stroke="#083344"
-              strokeWidth="1.5"
-            />
-          </svg>
+          {isLand ? (
+            <svg width="28" height="30" viewBox="-14 -15 28 30">
+              <path
+                d="M0 -13 L 10 9 L 0 4 L -10 9 Z"
+                fill="#f59e0b"
+                stroke="#451a03"
+                strokeWidth="1.8"
+              />
+            </svg>
+          ) : (
+            <svg width="28" height="32" viewBox="-12 -18 24 32">
+              <path
+                d="M0 -15 L 8 10 L 0 5 L -8 10 Z"
+                fill="#22d3ee"
+                stroke="#083344"
+                strokeWidth="1.5"
+              />
+            </svg>
+          )}
         </div>
       </AdvancedMarker>
       {open && marker && (
         <InfoWindow anchor={marker} onCloseClick={() => setOpen(false)}>
-          <div className="text-gray-900 text-xs space-y-1 min-w-[150px]">
-            <p className="font-bold text-sm text-cyan-800">Own Ship</p>
-            <p>SOG: {ownShip.sog.toFixed(1)} kn | COG: {ownShip.cog.toFixed(0)}°</p>
-            <p>HDG: {ownShip.heading.toFixed(0)}° | Depth: {ownShip.depth.toFixed(1)} m</p>
+          <div className="text-gray-900 text-xs space-y-1 min-w-[165px]">
+            <p className="font-bold text-sm text-cyan-900">
+              {isLand ? 'Field Vehicle' : 'Own Vessel'}
+            </p>
+            <p className="font-mono">
+              Speed: {speedDisplay} · HDG: {ownShip.heading.toFixed(0)}°
+            </p>
+            {isLand ? (
+              <p className="font-mono">
+                Elev: {ownShip.altitude != null ? `${ownShip.altitude.toFixed(0)} m` : '—'}
+              </p>
+            ) : (
+              <p className="font-mono">Depth: {ownShip.depth.toFixed(1)} m</p>
+            )}
             <p className="font-mono text-[11px] text-gray-600">
-              {ownShip.lat.toFixed(4)}, {ownShip.lon.toFixed(4)}
+              {ownShip.lat.toFixed(5)}, {ownShip.lon.toFixed(5)}
             </p>
           </div>
         </InfoWindow>
@@ -93,14 +143,11 @@ const AisTargetAdvancedMarker: React.FC<{ target: AisTarget; isAlarm: boolean }>
         onClick={() => setOpen(true)}
       >
         <div className="relative flex items-center justify-center cursor-pointer">
-          {isAlarm && (
-            <span className="absolute w-8 h-8 rounded-full bg-red-500/40 animate-ping pointer-events-none" />
-          )}
           <div style={{ transform: `rotate(${target.cog}deg)` }}>
             <svg width="22" height="24" viewBox="-10 -12 20 22">
               <path
                 d="M0 -10 L 6 7 L 0 4 L -6 7 Z"
-                fill={isAlarm ? 'rgba(239,68,68,0.4)' : 'rgba(45,212,191,0.35)'}
+                fill={isAlarm ? 'rgba(239,68,68,0.45)' : 'rgba(45,212,191,0.35)'}
                 stroke={isAlarm ? '#ef4444' : '#2dd4bf'}
                 strokeWidth="2"
               />
@@ -114,9 +161,15 @@ const AisTargetAdvancedMarker: React.FC<{ target: AisTarget; isAlarm: boolean }>
             <p className={`font-bold text-sm ${isAlarm ? 'text-red-600' : 'text-teal-700'}`}>
               {target.name}
             </p>
-            <p>SOG: {target.sog.toFixed(1)} kn | COG: {target.cog.toFixed(0)}°</p>
-            <p>
-              CPA: <span className={isAlarm ? 'font-bold text-red-600' : ''}>{target.cpa.toFixed(2)} NM</span> | TCPA: {target.tcpa.toFixed(0)} min
+            <p className="font-mono">
+              SOG: {target.sog.toFixed(1)} kn · COG: {target.cog.toFixed(0)}°
+            </p>
+            <p className="font-mono">
+              CPA:{' '}
+              <span className={isAlarm ? 'font-bold text-red-600' : ''}>
+                {target.cpa.toFixed(2)} NM
+              </span>{' '}
+              · TCPA: {target.tcpa.toFixed(0)} min
             </p>
           </div>
         </InfoWindow>
@@ -141,7 +194,7 @@ const WaypointAdvancedMarker: React.FC<{ waypoint: Waypoint; index: number }> = 
         zIndex={60}
         onClick={() => setOpen(true)}
       >
-        <div className="w-6 h-6 rounded-full bg-fuchsia-600/80 border-2 border-fuchsia-300 text-white text-[11px] font-bold flex items-center justify-center shadow-md cursor-pointer">
+        <div className="w-6 h-6 rounded-full bg-fuchsia-600/85 border-2 border-fuchsia-200 text-white text-[11px] font-bold flex items-center justify-center shadow-md cursor-pointer">
           {index + 1}
         </div>
       </AdvancedMarker>
@@ -152,8 +205,111 @@ const WaypointAdvancedMarker: React.FC<{ waypoint: Waypoint; index: number }> = 
               WP {index + 1}: {waypoint.name}
             </p>
             <p className="font-mono text-[11px] text-gray-600">
-              {waypoint.lat.toFixed(4)}, {waypoint.lon.toFixed(4)}
+              {waypoint.lat.toFixed(5)}, {waypoint.lon.toFixed(5)}
             </p>
+          </div>
+        </InfoWindow>
+      )}
+    </>
+  );
+};
+
+const SightingAdvancedMarker: React.FC<{
+  sighting: CitizenScienceObservation;
+  language: Language;
+}> = ({ sighting, language }) => {
+  const [markerRef, marker] = useAdvancedMarkerRef();
+  const [open, setOpen] = useState(false);
+
+  if (sighting.lat === null || sighting.lon === null) return null;
+
+  const catMeta = OBSERVATION_CATEGORIES.find((c) => c.id === sighting.category);
+  const color = catMeta?.color ?? '#22d3ee';
+
+  return (
+    <>
+      <AdvancedMarker
+        ref={markerRef}
+        position={{ lat: sighting.lat, lng: sighting.lon }}
+        title={sighting.identification}
+        zIndex={80}
+        onClick={() => setOpen(true)}
+      >
+        <div
+          className="w-6 h-6 rounded-full border-2 border-gray-950 shadow-lg flex items-center justify-center cursor-pointer"
+          style={{ backgroundColor: color }}
+        >
+          <i className={`fas ${catMeta?.icon ?? 'fa-binoculars'} text-[10px] text-gray-950`}></i>
+        </div>
+      </AdvancedMarker>
+      {open && marker && (
+        <InfoWindow anchor={marker} onCloseClick={() => setOpen(false)}>
+          <div className="text-gray-900 text-xs space-y-1 max-w-[230px]">
+            <p className="font-bold text-sm text-gray-900">
+              {sighting.identification}{' '}
+              <span className="font-mono text-xs text-cyan-800">×{sighting.count || 1}</span>
+            </p>
+            {sighting.scientificName && (
+              <p className="italic text-[11px] text-gray-600">{sighting.scientificName}</p>
+            )}
+            <p className="text-gray-700">
+              {language === 'es' ? catMeta?.labelEs : catMeta?.labelEn} · {sighting.action || sighting.faunaType}
+            </p>
+            {sighting.notes && <p className="text-gray-700 leading-snug">{sighting.notes}</p>}
+            <p className="font-mono text-[10px] text-gray-500">
+              {sighting.timestamp} · {sighting.syncStatus === 'synced' ? 'Synced' : 'Offline Draft'}
+            </p>
+            {sighting.photoUrl && (
+              <a
+                href={sighting.photoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cyan-700 underline text-[11px] inline-block"
+              >
+                Open Field Photo
+              </a>
+            )}
+          </div>
+        </InfoWindow>
+      )}
+    </>
+  );
+};
+
+const ProtectedAreaMarker: React.FC<{ zone: ProtectedAreaZone; language: Language }> = ({
+  zone,
+  language,
+}) => {
+  const [markerRef, marker] = useAdvancedMarkerRef();
+  const [open, setOpen] = useState(false);
+  const name = language === 'es' ? zone.nameEs : zone.nameEn;
+  const rules = language === 'es' ? zone.rulesEs : zone.rulesEn;
+
+  return (
+    <>
+      <AdvancedMarker
+        ref={markerRef}
+        position={{ lat: zone.lat, lng: zone.lon }}
+        title={name}
+        zIndex={45}
+        onClick={() => setOpen(true)}
+      >
+        <div className="px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/70 text-[10px] font-semibold text-emerald-200 shadow cursor-pointer whitespace-nowrap">
+          <i className="fas fa-shield-alt mr-1 text-emerald-400"></i>
+          {name}
+        </div>
+      </AdvancedMarker>
+      {open && marker && (
+        <InfoWindow anchor={marker} onCloseClick={() => setOpen(false)}>
+          <div className="text-gray-900 text-xs space-y-1 max-w-[250px]">
+            <p className="font-bold text-sm text-emerald-900">{name}</p>
+            <p className="text-[11px] font-semibold text-emerald-700">{zone.designation}</p>
+            {zone.maxSpeedKnots != null && (
+              <p className="font-mono text-[11px] text-amber-800">
+                Advisory Max Speed: {zone.maxSpeedKnots} kn
+              </p>
+            )}
+            <p className="text-gray-700 leading-snug">{rules}</p>
           </div>
         </InfoWindow>
       )}
@@ -177,26 +333,43 @@ const MobAdvancedMarker: React.FC<{ lat: number; lon: number }> = ({ lat, lon })
 );
 
 interface MapOverlaysProps {
+  operationMode: OperationMode;
   ownShipLat: number;
   ownShipLon: number;
   isFollowing: boolean;
   zoom: number;
   activeRoute: Route | null;
   anchorStatus: AnchorStatus;
+  protectedAreas: ProtectedAreaZone[];
+  showProtectedAreas: boolean;
+  activeTrack: TrackRecording | null;
+  showTrack: boolean;
+  transects: SurveyTransect[];
+  showTransects: boolean;
   onRightClickMap: (x: number, y: number, lat: number, lon: number) => void;
 }
 
 const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
+  operationMode,
   ownShipLat,
   ownShipLon,
   isFollowing,
   zoom,
   activeRoute,
   anchorStatus,
+  protectedAreas,
+  showProtectedAreas,
+  activeTrack,
+  showTrack,
+  transects,
+  showTransects,
   onRightClickMap,
 }) => {
   const map = useMap();
   const polylineRef = useRef<google.maps.Polyline | null>(null);
+  const trackPolylineRef = useRef<google.maps.Polyline | null>(null);
+  const transectPolylinesRef = useRef<google.maps.Polyline[]>([]);
+  const protectedCirclesRef = useRef<google.maps.Circle[]>([]);
   const anchorCircleRef = useRef<google.maps.Circle | null>(null);
   const rightClickCbRef = useRef(onRightClickMap);
 
@@ -204,13 +377,11 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
     rightClickCbRef.current = onRightClickMap;
   }, [onRightClickMap]);
 
-  // Follow ship center when enabled
   useEffect(() => {
     if (!map || !isFollowing) return;
     map.panTo({ lat: ownShipLat, lng: ownShipLon });
   }, [map, isFollowing, ownShipLat, ownShipLon]);
 
-  // Sync external zoom controls with map instance
   useEffect(() => {
     if (!map) return;
     const currentZoom = map.getZoom();
@@ -219,7 +390,7 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
     }
   }, [map, zoom]);
 
-  // Manage route Polyline imperatively via useRef
+  // Route Polyline
   const waypointsKey = activeRoute
     ? activeRoute.waypoints.map((wp) => `${wp.id}:${wp.lat},${wp.lon}`).join('|')
     : '';
@@ -235,8 +406,8 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
       polylineRef.current = new google.maps.Polyline({
         path,
         geodesic: true,
-        strokeColor: '#ff00ff',
-        strokeOpacity: 0.85,
+        strokeColor: '#e879f9',
+        strokeOpacity: 0.9,
         strokeWeight: 3,
         map: path.length > 1 ? map : null,
       });
@@ -246,18 +417,101 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
     }
   }, [map, waypointsKey]);
 
-  useEffect(() => {
-    return () => {
-      polylineRef.current?.setMap(null);
-      polylineRef.current = null;
-    };
-  }, []);
+  // Active GPS Breadcrumb Track Polyline
+  const trackKey = activeTrack ? `${activeTrack.id}:${activeTrack.points.length}` : '';
 
-  // Manage Anchor Watch Circle imperatively via useRef
   useEffect(() => {
     if (!map) return;
+    const path =
+      showTrack && activeTrack && activeTrack.points.length > 1
+        ? activeTrack.points.map((p) => ({ lat: p.lat, lng: p.lon }))
+        : [];
 
-    if (!anchorStatus.active) {
+    if (!trackPolylineRef.current) {
+      trackPolylineRef.current = new google.maps.Polyline({
+        path,
+        geodesic: true,
+        strokeColor: '#38bdf8',
+        strokeOpacity: 0.95,
+        strokeWeight: 3,
+        map: path.length > 1 ? map : null,
+      });
+    } else {
+      trackPolylineRef.current.setPath(path);
+      trackPolylineRef.current.setMap(path.length > 1 ? map : null);
+    }
+  }, [map, showTrack, trackKey]);
+
+  // Survey Transect Polylines
+  const transectsKey = transects.map((tr) => `${tr.id}:${tr.stations.length}`).join('|');
+
+  useEffect(() => {
+    if (!map) return;
+    transectPolylinesRef.current.forEach((pl) => pl.setMap(null));
+    transectPolylinesRef.current = [];
+
+    if (!showTransects) return;
+
+    transects.forEach((tr) => {
+      if (tr.stations.length < 2) return;
+      const pl = new google.maps.Polyline({
+        path: tr.stations.map((s) => ({ lat: s.lat, lng: s.lon })),
+        geodesic: true,
+        strokeColor: '#facc15',
+        strokeOpacity: 0.85,
+        strokeWeight: 2,
+        map,
+      });
+      transectPolylinesRef.current.push(pl);
+    });
+
+    return () => {
+      transectPolylinesRef.current.forEach((pl) => pl.setMap(null));
+      transectPolylinesRef.current = [];
+    };
+  }, [map, showTransects, transectsKey]);
+
+  // CONANP Protected Area Circles
+  const zonesKey = protectedAreas.map((z) => z.id).join('|');
+
+  useEffect(() => {
+    if (!map) return;
+    protectedCirclesRef.current.forEach((c) => c.setMap(null));
+    protectedCirclesRef.current = [];
+
+    if (!showProtectedAreas) return;
+
+    protectedAreas.forEach((zone) => {
+      const strokeColor =
+        zone.category === 'marine'
+          ? '#10b981'
+          : zone.category === 'coastal'
+            ? '#2dd4bf'
+            : '#84cc16';
+      const circle = new google.maps.Circle({
+        map,
+        center: { lat: zone.lat, lng: zone.lon },
+        radius: zone.radiusMeters,
+        fillColor: strokeColor,
+        fillOpacity: 0.1,
+        strokeColor,
+        strokeOpacity: 0.75,
+        strokeWeight: 1.5,
+        clickable: false,
+      });
+      protectedCirclesRef.current.push(circle);
+    });
+
+    return () => {
+      protectedCirclesRef.current.forEach((c) => c.setMap(null));
+      protectedCirclesRef.current = [];
+    };
+  }, [map, showProtectedAreas, zonesKey]);
+
+  // Anchor Watch Circle (Marine mode only)
+  useEffect(() => {
+    if (!map) return;
+    if (!anchorStatus.active || operationMode === 'land') {
       anchorCircleRef.current?.setMap(null);
       return;
     }
@@ -279,16 +533,25 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
       anchorCircleRef.current.setRadius(anchorStatus.radius);
       anchorCircleRef.current.setMap(map);
     }
-  }, [map, anchorStatus.active, anchorStatus.lat, anchorStatus.lon, anchorStatus.radius]);
+  }, [map, operationMode, anchorStatus.active, anchorStatus.lat, anchorStatus.lon, anchorStatus.radius]);
 
+  // Global cleanup on unmount
   useEffect(() => {
     return () => {
+      polylineRef.current?.setMap(null);
+      polylineRef.current = null;
+      trackPolylineRef.current?.setMap(null);
+      trackPolylineRef.current = null;
       anchorCircleRef.current?.setMap(null);
       anchorCircleRef.current = null;
+      transectPolylinesRef.current.forEach((pl) => pl.setMap(null));
+      transectPolylinesRef.current = [];
+      protectedCirclesRef.current.forEach((c) => c.setMap(null));
+      protectedCirclesRef.current = [];
     };
   }, []);
 
-  // Right-click listener to add a waypoint at map coordinates
+  // Right-click listener
   useEffect(() => {
     if (!map) return;
     const listener = map.addListener('rightclick', (event: google.maps.MapMouseEvent) => {
@@ -312,12 +575,19 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
 const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
   const status = useApiLoadingStatus();
   const {
+    operationMode,
+    language,
     ownShip,
     aisTargets,
     activeRoute,
     mobWaypoint,
     anchorStatus,
     cpaAlarmTargetIds,
+    sightings,
+    protectedAreas,
+    activeTrack,
+    transects,
+    visualOptions,
     isFollowing,
     onUserPan,
     zoom,
@@ -340,13 +610,21 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
     [zoom, onZoomChange]
   );
 
+  const mappableSightings = useMemo(
+    () =>
+      visualOptions.showSightings
+        ? sightings.filter((s) => s.lat !== null && s.lon !== null)
+        : [],
+    [visualOptions.showSightings, sightings]
+  );
+
   if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-6 text-center">
         <i className="fas fa-map-marked-alt text-4xl text-amber-400 mb-3"></i>
         <p className="font-semibold text-base">Unable to load Google Maps</p>
         <p className="text-xs text-gray-400 mt-1 max-w-sm">
-          Please check your network connection or switch off &ldquo;Show Maps&rdquo; to use the chart overlay view.
+          You may be offline in the field. Switch off &ldquo;Maps On&rdquo; to use the offline chart &amp; sightings grid.
         </p>
       </div>
     );
@@ -368,30 +646,65 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
       style={{ width: '100%', height: '100%' }}
     >
       <MapOverlaysAndController
+        operationMode={operationMode}
         ownShipLat={ownShip.lat}
         ownShipLon={ownShip.lon}
         isFollowing={isFollowing}
         zoom={zoom}
         activeRoute={activeRoute}
         anchorStatus={anchorStatus}
+        protectedAreas={protectedAreas}
+        showProtectedAreas={visualOptions.showProtectedAreas}
+        activeTrack={activeTrack}
+        showTrack={visualOptions.showTrack}
+        transects={transects}
+        showTransects={visualOptions.showTransects}
         onRightClickMap={onRightClickMap}
       />
+
+      {visualOptions.showProtectedAreas &&
+        protectedAreas.map((zone) => (
+          <ProtectedAreaMarker key={zone.id} zone={zone} language={language} />
+        ))}
+
+      {visualOptions.showTransects &&
+        transects.flatMap((tr) =>
+          tr.stations.map((st) => (
+            <AdvancedMarker
+              key={st.id}
+              position={{ lat: st.lat, lng: st.lon }}
+              title={`${tr.name} — ${st.label}`}
+              zIndex={55}
+            >
+              <div className="px-1.5 py-0.5 rounded bg-yellow-400 text-gray-950 font-mono text-[9px] font-bold border border-gray-950">
+                {st.label}
+              </div>
+            </AdvancedMarker>
+          ))
+        )}
 
       {activeRoute?.waypoints.map((wp, index) => (
         <WaypointAdvancedMarker key={wp.id} waypoint={wp} index={index} />
       ))}
 
-      {aisTargets.map((target) => (
-        <AisTargetAdvancedMarker
-          key={target.id}
-          target={target}
-          isAlarm={cpaAlarmTargetIds.has(target.id)}
-        />
+      {mappableSightings.map((s) => (
+        <SightingAdvancedMarker key={s.id} sighting={s} language={language} />
       ))}
 
-      {mobWaypoint && <MobAdvancedMarker lat={mobWaypoint.lat} lon={mobWaypoint.lon} />}
+      {operationMode === 'marine' &&
+        aisTargets.map((target) => (
+          <AisTargetAdvancedMarker
+            key={target.id}
+            target={target}
+            isAlarm={cpaAlarmTargetIds.has(target.id)}
+          />
+        ))}
 
-      <OwnShipAdvancedMarker ownShip={ownShip} />
+      {mobWaypoint && operationMode === 'marine' && (
+        <MobAdvancedMarker lat={mobWaypoint.lat} lon={mobWaypoint.lon} />
+      )}
+
+      <OwnShipAdvancedMarker ownShip={ownShip} operationMode={operationMode} />
     </GoogleMap>
   );
 };
@@ -410,13 +723,14 @@ const MarineGoogleMap: React.FC<MarineGoogleMapProps> = (props) => {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { googleMapsApiKey?: unknown } | null) => {
         if (cancelled) return;
-        const runtimeKey = typeof data?.googleMapsApiKey === 'string' ? data.googleMapsApiKey.trim() : '';
+        const runtimeKey =
+          typeof data?.googleMapsApiKey === 'string' ? data.googleMapsApiKey.trim() : '';
         if (runtimeKey) {
           setApiKey(runtimeKey);
         }
       })
       .catch(() => {
-        // Leave apiKey empty so the unconfigured fallback renders cleanly
+        // Offline or unconfigured fallback renders cleanly
       })
       .finally(() => {
         if (!cancelled) {
@@ -442,9 +756,9 @@ const MarineGoogleMap: React.FC<MarineGoogleMapProps> = (props) => {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-6 text-center">
         <i className="fas fa-map text-4xl text-cyan-400 mb-3"></i>
-        <p className="font-semibold text-base">Google Maps is not configured</p>
+        <p className="font-semibold text-base">Google Maps unavailable offline</p>
         <p className="text-xs text-gray-400 mt-1 max-w-sm">
-          Toggle &ldquo;Show Maps&rdquo; off to return to the synthetic marine chart view.
+          Toggle &ldquo;Maps On&rdquo; off to use the offline chart &amp; sightings plotter.
         </p>
       </div>
     );
@@ -455,8 +769,8 @@ const MarineGoogleMap: React.FC<MarineGoogleMapProps> = (props) => {
       <APIProvider
         apiKey={apiKey}
         libraries={['marker']}
-        language="en"
-        region="US"
+        language={props.language}
+        region="MX"
       >
         <MapContent {...props} />
       </APIProvider>

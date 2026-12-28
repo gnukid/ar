@@ -1,132 +1,766 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useMemo } from 'react';
 import { getRouteAdvice } from '../services/geminiService';
 import { NavigationContext } from '../App';
-import { Waypoint } from '../types';
+import { Route, SurveyTransect, Waypoint } from '../types';
+import { BAJA_PRESET_ROUTES } from '../data/bajaSurData';
+import { exportRouteGPX, exportTrackGPX } from '../services/exportService';
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function totalDistanceKm(points: Array<{ lat: number; lon: number }>): number {
+  let sum = 0;
+  for (let i = 1; i < points.length; i++) {
+    sum += haversineKm(points[i - 1].lat, points[i - 1].lon, points[i].lat, points[i].lon);
+  }
+  return sum;
+}
+
+function offsetLatLon(lat: number, lon: number, northKm: number, eastKm: number) {
+  const dLat = northKm / 111.32;
+  const dLon = eastKm / (111.32 * Math.cos((lat * Math.PI) / 180));
+  return { lat: lat + dLat, lon: lon + dLon };
+}
 
 const RoutePlanner: React.FC = () => {
   const navData = useContext(NavigationContext);
   const [advice, setAdvice] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'route' | 'presets' | 'transects' | 'tracks'>('route');
 
-  if (!navData || !navData.activeRoute) {
-    return (
-      <div className="p-4 text-center text-gray-400">
-        <i className="fas fa-route text-4xl mb-4"></i>
-        <p>No active route. Create a route to get started.</p>
-      </div>
-    );
-  }
+  // Transect generator controls
+  const [transectName, setTransectName] = useState<string>('Coastal Transect A');
+  const [transectPattern, setTransectPattern] = useState<'linear' | 'grid'>('linear');
+  const [stationCount, setStationCount] = useState<number>(5);
+  const [spacingKm, setSpacingKm] = useState<number>(1.0);
+  const [transectBearing, setTransectBearing] = useState<number>(0);
 
-  const { activeRoute, updateRoute, ownShip } = navData;
-  
+  if (!navData) return null;
+
+  const {
+    operationMode,
+    setOperationMode,
+    language,
+    activeRoute,
+    setActiveRoute,
+    updateRoute,
+    ownShip,
+    jumpSimulationTo,
+    fuelSettings,
+    setFuelSettings,
+    activeTrack,
+    savedTracks,
+    startTrackRecording,
+    stopTrackRecording,
+    deleteSavedTrack,
+    transects,
+    addTransect,
+    removeTransect,
+    gpsSource,
+  } = navData;
+
+  const isLand = operationMode === 'land';
+  const isEs = language === 'es';
+
+  const routeDistanceKm = useMemo(
+    () => (activeRoute ? totalDistanceKm(activeRoute.waypoints) : 0),
+    [activeRoute]
+  );
+  const routeDistanceNm = routeDistanceKm / 1.852;
+
+  // Fuel & Range Calculations
+  const fuelSummary = useMemo(() => {
+    const currentLiters = (fuelSettings.tankCapacityLiters * fuelSettings.currentFuelPercent) / 100;
+    const reserveLiters = (fuelSettings.tankCapacityLiters * fuelSettings.reservePercent) / 100;
+    const usableLiters = Math.max(0, currentLiters - reserveLiters);
+
+    if (isLand) {
+      const estHours = routeDistanceKm / Math.max(10, fuelSettings.landCruiseKmh);
+      const litersNeeded = (routeDistanceKm / 100) * fuelSettings.landConsumptionLitersPer100Km;
+      const maxUsableKm = (usableLiters / Math.max(1, fuelSettings.landConsumptionLitersPer100Km)) * 100;
+      return {
+        distanceDisplay: `${routeDistanceKm.toFixed(1)} km`,
+        estHours,
+        litersNeeded,
+        usableLiters,
+        maxRangeDisplay: `${maxUsableKm.toFixed(0)} km`,
+        exceedsUsable: litersNeeded > usableLiters,
+      };
+    } else {
+      const estHours = routeDistanceNm / Math.max(2, fuelSettings.cruiseSpeedKnots);
+      const litersNeeded = estHours * fuelSettings.marineBurnLitersPerHour;
+      const maxUsableHours = usableLiters / Math.max(1, fuelSettings.marineBurnLitersPerHour);
+      const maxUsableNm = maxUsableHours * fuelSettings.cruiseSpeedKnots;
+      return {
+        distanceDisplay: `${routeDistanceNm.toFixed(1)} NM`,
+        estHours,
+        litersNeeded,
+        usableLiters,
+        maxRangeDisplay: `${maxUsableNm.toFixed(1)} NM`,
+        exceedsUsable: litersNeeded > usableLiters,
+      };
+    }
+  }, [fuelSettings, isLand, routeDistanceKm, routeDistanceNm]);
+
   const handleGetAdvice = async () => {
+    if (!activeRoute) return;
     setIsLoading(true);
     setAdvice('');
-    const result = await getRouteAdvice(activeRoute.waypoints);
+    const result = await getRouteAdvice(activeRoute.waypoints, operationMode, language);
     setAdvice(result);
     setIsLoading(false);
   };
 
   const addWaypoint = () => {
     const newWaypoint: Waypoint = {
-        id: new Date().toISOString(),
-        name: `WP ${activeRoute.waypoints.length + 1}`,
-        lat: ownShip.lat,
-        lon: ownShip.lon,
+      id: `wp-${Date.now()}`,
+      name: `WP ${(activeRoute?.waypoints.length ?? 0) + 1}`,
+      lat: ownShip.lat,
+      lon: ownShip.lon,
     };
-    updateRoute({ ...activeRoute, waypoints: [...activeRoute.waypoints, newWaypoint]});
-  }
+    if (!activeRoute) {
+      setActiveRoute({
+        id: `route-${Date.now()}`,
+        name: isLand ? 'Baja Overland Route' : 'Baja Marine Route',
+        mode: operationMode,
+        waypoints: [newWaypoint],
+      });
+    } else {
+      updateRoute({ ...activeRoute, waypoints: [...activeRoute.waypoints, newWaypoint] });
+    }
+  };
 
   const removeWaypoint = (id: string) => {
-    const updatedWaypoints = activeRoute.waypoints.filter(wp => wp.id !== id);
-    updateRoute({ ...activeRoute, waypoints: updatedWaypoints });
+    if (!activeRoute) return;
+    updateRoute({ ...activeRoute, waypoints: activeRoute.waypoints.filter((wp) => wp.id !== id) });
   };
 
   const moveWaypoint = (index: number, direction: 'up' | 'down') => {
-    if ((direction === 'up' && index === 0) || (direction === 'down' && index === activeRoute.waypoints.length - 1)) {
-        return;
+    if (!activeRoute) return;
+    if (
+      (direction === 'up' && index === 0) ||
+      (direction === 'down' && index === activeRoute.waypoints.length - 1)
+    ) {
+      return;
     }
-
     const newWaypoints = [...activeRoute.waypoints];
-    const item = newWaypoints.splice(index, 1)[0];
-    const newIndex = direction === 'up' ? index - 1 : index + 1;
-    newWaypoints.splice(newIndex, 0, item);
-
+    const [item] = newWaypoints.splice(index, 1);
+    newWaypoints.splice(direction === 'up' ? index - 1 : index + 1, 0, item);
     updateRoute({ ...activeRoute, waypoints: newWaypoints });
   };
 
+  const handleLoadPreset = (preset: Route) => {
+    const cloned: Route = {
+      ...preset,
+      waypoints: preset.waypoints.map((w) => ({ ...w })),
+    };
+    if (preset.mode && preset.mode !== operationMode) {
+      setOperationMode(preset.mode);
+    }
+    setActiveRoute(cloned);
+    if (gpsSource === 'simulation' && cloned.waypoints.length > 0) {
+      jumpSimulationTo(cloned.waypoints[0].lat, cloned.waypoints[0].lon);
+    }
+    setAdvice('');
+    setActiveTab('route');
+  };
+
+  const handleGenerateTransect = (e: React.FormEvent) => {
+    e.preventDefault();
+    const stations: SurveyTransect['stations'] = [];
+    const count = Math.max(2, Math.min(20, Math.round(stationCount)));
+    const rad = (transectBearing * Math.PI) / 180;
+    const step = Math.max(0.1, spacingKm);
+
+    if (transectPattern === 'linear') {
+      for (let i = 0; i < count; i++) {
+        const dist = i * step;
+        const pos = offsetLatLon(
+          ownShip.lat,
+          ownShip.lon,
+          dist * Math.cos(rad),
+          dist * Math.sin(rad)
+        );
+        stations.push({
+          id: `st-${Date.now()}-${i}`,
+          label: `S${i + 1}`,
+          lat: pos.lat,
+          lon: pos.lon,
+        });
+      }
+    } else {
+      // Parallel boustrophedon (lawnmower) 3-line survey grid
+      const lines = 3;
+      const perLine = Math.max(2, Math.ceil(count / lines));
+      let idx = 1;
+      for (let l = 0; l < lines; l++) {
+        for (let p = 0; p < perLine; p++) {
+          const along = (l % 2 === 0 ? p : perLine - 1 - p) * step;
+          const across = l * step;
+          const north = along * Math.cos(rad) - across * Math.sin(rad);
+          const east = along * Math.sin(rad) + across * Math.cos(rad);
+          const pos = offsetLatLon(ownShip.lat, ownShip.lon, north, east);
+          stations.push({
+            id: `st-${Date.now()}-${idx}`,
+            label: `G${idx}`,
+            lat: pos.lat,
+            lon: pos.lon,
+          });
+          idx++;
+        }
+      }
+    }
+
+    addTransect({
+      id: `transect-${Date.now()}`,
+      name: transectName.trim() || 'Survey Transect',
+      mode: operationMode,
+      createdAt: Date.now(),
+      stations,
+    });
+  };
 
   return (
-    <div className="p-4 space-y-4 h-full flex flex-col">
-      <h2 className="text-2xl font-bold text-cyan-300">Route: {activeRoute.name}</h2>
-      
-      <div className="flex-grow overflow-y-auto pr-2">
-        <ul className="space-y-2">
-          {activeRoute.waypoints.map((wp, index) => (
-            <li key={wp.id} className="bg-gray-700/50 p-3 rounded-lg flex justify-between items-center group">
-              <div className="flex items-center">
-                <span className="text-gray-400 font-mono mr-3">{index + 1}</span>
-                <div>
-                    <p className="font-semibold text-white">{wp.name}</p>
-                    <p className="text-sm text-gray-400">
-                    {wp.lat.toFixed(4)}, {wp.lon.toFixed(4)}
-                    </p>
-                </div>
+    <div className="p-4 sm:p-5 h-full flex flex-col bg-gray-900 text-gray-200 overflow-hidden gap-4">
+      {/* Header & Section Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-gray-800 pb-3">
+        <div>
+          <h2 className="text-lg font-bold text-white">
+            {isEs ? 'Rutas, Combustible, Transectos y Tracks' : 'Routes, Fuel Range, Transects & Tracks'}
+          </h2>
+          <p className="text-xs text-gray-400">
+            {isLand
+              ? isEs
+                ? 'Modo Terrestre · Distancias en km · Expediciones Baja California Sur'
+                : 'Land Vehicle Mode · km units · Baja California Sur Overland'
+              : isEs
+                ? 'Modo Marino · Distancias en MN · Expediciones Mar de Cortés y Pacífico'
+                : 'Marine Vessel Mode · NM units · Sea of Cortez & Pacific BCS'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap bg-gray-950 border border-gray-800 rounded-lg p-1 text-xs">
+          {(
+            [
+              ['route', isEs ? 'Ruta y Combustible' : 'Active Route & Fuel'],
+              ['presets', isEs ? 'Rutas Baja Sur' : 'Baja Sur Presets'],
+              ['transects', isEs ? 'Transectos' : 'Survey Transects'],
+              ['tracks', isEs ? `Tracks (${savedTracks.length})` : `Tracks (${savedTracks.length})`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
+                activeTab === id ? 'bg-cyan-600 text-white' : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* TAB 1: ACTIVE ROUTE, FUEL ESTIMATOR & AI ROUTE BRIEFING */}
+      {activeTab === 'route' && (
+        <div className="flex-grow min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-y-auto lg:overflow-hidden">
+          {/* Left: Waypoints List */}
+          <div className="lg:col-span-6 flex flex-col min-h-0 bg-gray-950/60 border border-gray-800 rounded-xl p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+              <h3 className="text-sm font-bold text-cyan-300 truncate">
+                {activeRoute ? activeRoute.name : isEs ? 'Sin ruta activa' : 'No Active Route'}
+              </h3>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={addWaypoint}
+                  className="px-2.5 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white"
+                >
+                  <i className="fas fa-plus mr-1"></i>
+                  {isEs ? 'Agregar WP' : 'Add WP Here'}
+                </button>
+                {activeRoute && activeRoute.waypoints.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => exportRouteGPX(activeRoute)}
+                    className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-amber-300"
+                    title="Export route as GPX"
+                  >
+                    <i className="fas fa-download mr-1"></i>GPX
+                  </button>
+                )}
               </div>
-              <div className="flex items-center space-x-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                <div className="flex flex-col">
-                    <button 
+            </div>
+
+            <div className="flex-grow overflow-y-auto space-y-2 pr-1">
+              {activeRoute && activeRoute.waypoints.length > 0 ? (
+                activeRoute.waypoints.map((wp, index) => (
+                  <div
+                    key={wp.id}
+                    className="bg-gray-900 border border-gray-800 px-3 py-2.5 rounded-lg flex justify-between items-center gap-2"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-6 h-6 rounded-full bg-fuchsia-600/30 border border-fuchsia-400/60 text-fuchsia-200 text-xs font-mono font-bold flex items-center justify-center shrink-0">
+                        {index + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-xs text-white truncate">{wp.name}</p>
+                        <p className="text-[11px] font-mono text-gray-400 tabular-nums">
+                          {wp.lat.toFixed(5)}, {wp.lon.toFixed(5)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
                         onClick={() => moveWaypoint(index, 'up')}
                         disabled={index === 0}
-                        className="text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="p-1 text-gray-400 hover:text-white disabled:opacity-25"
                         title="Move up"
-                    >
+                      >
                         <i className="fas fa-chevron-up text-xs"></i>
-                    </button>
-                    <button 
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => moveWaypoint(index, 'down')}
                         disabled={index === activeRoute.waypoints.length - 1}
-                        className="text-gray-400 hover:text-white disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="p-1 text-gray-400 hover:text-white disabled:opacity-25"
                         title="Move down"
-                    >
+                      >
                         <i className="fas fa-chevron-down text-xs"></i>
-                    </button>
-                </div>
-                <button onClick={() => removeWaypoint(wp.id)} className="text-red-400 hover:text-red-300" title="Remove waypoint">
-                  <i className="fas fa-trash"></i>
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <button
-        onClick={addWaypoint}
-        className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 px-4 rounded-lg transition-colors"
-      >
-        <i className="fas fa-plus-circle mr-2"></i>Add Waypoint at Ship
-      </button>
-
-      <div className="mt-auto pt-4 border-t border-gray-700">
-        <button
-          onClick={handleGetAdvice}
-          disabled={isLoading || activeRoute.waypoints.length < 2}
-          className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:bg-gray-500 disabled:cursor-not-allowed flex items-center justify-center"
-        >
-          {isLoading ? (
-            <i className="fas fa-spinner fa-spin mr-2"></i>
-          ) : (
-            <i className="fas fa-brain mr-2"></i>
-          )}
-          {isLoading ? 'Getting Advice...' : 'Get AI Route Advice'}
-        </button>
-        {advice && (
-          <div className="mt-4 p-4 bg-gray-800 rounded-lg whitespace-pre-wrap text-sm text-gray-300 max-h-48 overflow-y-auto">
-            {advice}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeWaypoint(wp.id)}
+                        className="p-1 text-red-400 hover:text-red-300"
+                        title="Remove waypoint"
+                      >
+                        <i className="fas fa-trash text-xs"></i>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-xs text-gray-500 py-8 text-center">
+                  {isEs
+                    ? 'Carga una ruta de Baja Sur o agrega puntos de ruta desde el mapa.'
+                    : 'Load a Baja Sur preset route or add waypoints from the chart.'}
+                </p>
+              )}
+            </div>
           </div>
-        )}
-      </div>
+
+          {/* Right: Fuel/Range Estimator + AI Route Analysis */}
+          <div className="lg:col-span-6 flex flex-col gap-4 overflow-y-auto">
+            <section className="bg-gray-950/60 border border-gray-800 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-cyan-300">
+                  <i className="fas fa-gas-pump mr-1.5"></i>
+                  {isEs ? 'Estimador de Distancia, ETA y Combustible' : 'Distance, ETA & Fuel Range'}
+                </h3>
+                <span className="font-mono text-xs text-gray-400 tabular-nums">
+                  {fuelSummary.distanceDisplay} · ~{fuelSummary.estHours.toFixed(1)}h
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-gray-900 border border-gray-800 rounded-lg p-2.5">
+                  <p className="text-[10px] uppercase text-gray-400">
+                    {isEs ? 'Necesario' : 'Trip Fuel'}
+                  </p>
+                  <p className="text-base font-mono font-bold text-white tabular-nums">
+                    {fuelSummary.litersNeeded.toFixed(1)} L
+                  </p>
+                </div>
+                <div className="bg-gray-900 border border-gray-800 rounded-lg p-2.5">
+                  <p className="text-[10px] uppercase text-gray-400">
+                    {isEs ? 'Útil (c/ reserva)' : 'Usable Fuel'}
+                  </p>
+                  <p className="text-base font-mono font-bold text-cyan-300 tabular-nums">
+                    {fuelSummary.usableLiters.toFixed(1)} L
+                  </p>
+                </div>
+                <div className="bg-gray-900 border border-gray-800 rounded-lg p-2.5">
+                  <p className="text-[10px] uppercase text-gray-400">
+                    {isEs ? 'Autonomía' : 'Safe Range'}
+                  </p>
+                  <p className="text-base font-mono font-bold text-emerald-300 tabular-nums">
+                    {fuelSummary.maxRangeDisplay}
+                  </p>
+                </div>
+              </div>
+
+              {fuelSummary.exceedsUsable && (
+                <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-500/50 text-red-200 text-xs">
+                  <i className="fas fa-exclamation-triangle mr-1.5 text-red-400"></i>
+                  {isEs
+                    ? 'Alerta: la ruta excede el combustible útil manteniendo la reserva de seguridad.'
+                    : 'Warning: Planned route exceeds usable fuel while maintaining your safety reserve.'}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <label className="block">
+                  <span className="text-[11px] text-gray-400">Tank (L)</span>
+                  <input
+                    type="number"
+                    min={10}
+                    value={fuelSettings.tankCapacityLiters}
+                    onChange={(e) =>
+                      setFuelSettings((f) => ({
+                        ...f,
+                        tankCapacityLiters: Math.max(10, Number(e.target.value) || 10),
+                      }))
+                    }
+                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-gray-400">Fuel (%)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={fuelSettings.currentFuelPercent}
+                    onChange={(e) =>
+                      setFuelSettings((f) => ({
+                        ...f,
+                        currentFuelPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                      }))
+                    }
+                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-gray-400">
+                    {isLand ? 'L / 100km' : 'Burn (L/hr)'}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    step={0.5}
+                    value={
+                      isLand
+                        ? fuelSettings.landConsumptionLitersPer100Km
+                        : fuelSettings.marineBurnLitersPerHour
+                    }
+                    onChange={(e) => {
+                      const val = Math.max(1, Number(e.target.value) || 1);
+                      setFuelSettings((f) =>
+                        isLand
+                          ? { ...f, landConsumptionLitersPer100Km: val }
+                          : { ...f, marineBurnLitersPerHour: val }
+                      );
+                    }}
+                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[11px] text-gray-400">Reserve (%)</span>
+                  <input
+                    type="number"
+                    min={5}
+                    max={50}
+                    value={fuelSettings.reservePercent}
+                    onChange={(e) =>
+                      setFuelSettings((f) => ({
+                        ...f,
+                        reservePercent: Math.max(5, Math.min(50, Number(e.target.value) || 20)),
+                      }))
+                    }
+                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                  />
+                </label>
+              </div>
+            </section>
+
+            {/* AI Route Analysis */}
+            <section className="bg-gray-950/60 border border-gray-800 rounded-xl p-4 space-y-3">
+              <button
+                type="button"
+                onClick={handleGetAdvice}
+                disabled={isLoading || !activeRoute || activeRoute.waypoints.length < 2}
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-4 rounded-lg text-xs sm:text-sm transition-colors disabled:opacity-40 flex items-center justify-center gap-2"
+              >
+                <i className={`fas ${isLoading ? 'fa-spinner fa-spin' : 'fa-brain'}`}></i>
+                <span>
+                  {isLoading
+                    ? isEs
+                      ? 'Analizando ruta...'
+                      : 'Analyzing route...'
+                    : isEs
+                      ? 'Obtener Análisis IA de Ruta (BCS)'
+                      : 'Get AI Route & Safety Briefing'}
+                </span>
+              </button>
+              {advice && (
+                <div className="p-3 bg-gray-900 border border-gray-800 rounded-lg whitespace-pre-wrap text-xs text-gray-200 max-h-56 overflow-y-auto leading-relaxed">
+                  {advice}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: BAJA CALIFORNIA SUR PRESET ROUTES */}
+      {activeTab === 'presets' && (
+        <div className="flex-grow overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3">
+          {BAJA_PRESET_ROUTES.map((preset) => {
+            const distKm = totalDistanceKm(preset.waypoints);
+            const isPresetLand = preset.mode === 'land';
+            return (
+              <div
+                key={preset.id}
+                className="bg-gray-950/70 border border-gray-800 rounded-xl p-4 flex flex-col justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[11px] font-semibold uppercase tracking-wider ${
+                        isPresetLand ? 'text-amber-300' : 'text-cyan-300'
+                      }`}
+                    >
+                      <i
+                        className={`fas ${isPresetLand ? 'fa-truck-pickup' : 'fa-ship'} mr-1.5`}
+                      ></i>
+                      {isPresetLand ? 'Land Touring' : 'Marine Expedition'}
+                    </span>
+                    <span className="font-mono text-xs text-gray-400">
+                      {isPresetLand ? `${distKm.toFixed(1)} km` : `${(distKm / 1.852).toFixed(1)} NM`} ·{' '}
+                      {preset.waypoints.length} WPs
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold text-white mt-1">{preset.name}</h3>
+                  {preset.description && (
+                    <p className="text-xs text-gray-400 mt-1">{preset.description}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800">
+                  <span className="text-[11px] text-gray-500 truncate">
+                    {preset.waypoints.map((w) => w.name).join(' → ')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleLoadPreset(preset)}
+                    className="px-3 py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white shrink-0"
+                  >
+                    {isEs ? 'Cargar Ruta' : 'Load Route'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* TAB 3: SURVEY TRANSECT GENERATOR */}
+      {activeTab === 'transects' && (
+        <div className="flex-grow min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-y-auto">
+          <form
+            onSubmit={handleGenerateTransect}
+            className="lg:col-span-5 bg-gray-950/70 border border-gray-800 rounded-xl p-4 space-y-3 h-fit"
+          >
+            <h3 className="text-sm font-bold text-yellow-300">
+              <i className="fas fa-draw-polygon mr-1.5"></i>
+              {isEs ? 'Generador de Transectos Científicos' : 'Survey Transect Generator'}
+            </h3>
+            <p className="text-xs text-gray-400">
+              {isEs
+                ? 'Genera estaciones georreferenciadas desde tu posición actual para censos de flora o fauna.'
+                : 'Generate georeferenced sampling stations from your current GPS position for flora/fauna surveys.'}
+            </p>
+
+            <div>
+              <label className="block text-xs text-gray-300 mb-1">Transect Name</label>
+              <input
+                type="text"
+                value={transectName}
+                onChange={(e) => setTransectName(e.target.value)}
+                className="w-full bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-xs text-gray-300">
+                Pattern
+                <select
+                  value={transectPattern}
+                  onChange={(e) => setTransectPattern(e.target.value as 'linear' | 'grid')}
+                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs text-white"
+                >
+                  <option value="linear">Linear Line</option>
+                  <option value="grid">3-Line Survey Grid</option>
+                </select>
+              </label>
+              <label className="block text-xs text-gray-300">
+                Stations
+                <input
+                  type="number"
+                  min={2}
+                  max={20}
+                  value={stationCount}
+                  onChange={(e) => setStationCount(Number(e.target.value) || 4)}
+                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs font-mono text-white"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-xs text-gray-300">
+                Spacing (km)
+                <input
+                  type="number"
+                  min={0.1}
+                  step={0.1}
+                  value={spacingKm}
+                  onChange={(e) => setSpacingKm(Number(e.target.value) || 0.5)}
+                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs font-mono text-white"
+                />
+              </label>
+              <label className="block text-xs text-gray-300">
+                Bearing (°)
+                <input
+                  type="number"
+                  min={0}
+                  max={359}
+                  value={transectBearing}
+                  onChange={(e) => setTransectBearing(Number(e.target.value) || 0)}
+                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs font-mono text-white"
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-2 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-gray-950 font-bold text-xs"
+            >
+              <i className="fas fa-plus mr-1.5"></i>
+              {isEs ? 'Crear Transecto en Mapa' : 'Plot Transect on Chart'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-2.5">
+            {transects.length === 0 ? (
+              <div className="p-8 text-center border border-dashed border-gray-800 rounded-xl text-xs text-gray-500">
+                No active survey transects yet. Create one on the left to plot sampling stations.
+              </div>
+            ) : (
+              transects.map((tr) => (
+                <div
+                  key={tr.id}
+                  className="bg-gray-950/70 border border-gray-800 rounded-xl p-3.5 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-white">{tr.name}</p>
+                    <p className="text-xs text-gray-400 font-mono">
+                      {tr.stations.length} stations · {totalDistanceKm(tr.stations).toFixed(2)} km ·{' '}
+                      {new Date(tr.createdAt).toLocaleTimeString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeTransect(tr.id)}
+                    className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-red-900/60 text-xs text-red-300"
+                  >
+                    <i className="fas fa-trash"></i>
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: GPS BREADCRUMB TRACK RECORDINGS */}
+      {activeTab === 'tracks' && (
+        <div className="flex-grow overflow-y-auto space-y-3">
+          <div className="bg-gray-950/70 border border-gray-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-white">
+                {activeTrack
+                  ? `${isEs ? 'Grabando:' : 'Recording:'} ${activeTrack.name}`
+                  : isEs
+                    ? 'Grabador de Recorrido GPS'
+                    : 'GPS Breadcrumb Track Recorder'}
+              </h3>
+              <p className="text-xs text-gray-400 font-mono">
+                {activeTrack
+                  ? `${activeTrack.points.length} pts · ${totalDistanceKm(activeTrack.points).toFixed(2)} km`
+                  : isEs
+                    ? 'Registra tu trayectoria real en campo y expórtala a GPX.'
+                    : 'Record your field path offline in IndexedDB and export to GPX.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => (activeTrack ? void stopTrackRecording() : startTrackRecording())}
+              className={`px-4 py-2 rounded-lg text-xs font-bold text-white ${
+                activeTrack ? 'bg-red-600 hover:bg-red-500' : 'bg-cyan-600 hover:bg-cyan-500'
+              }`}
+            >
+              <i className={`fas ${activeTrack ? 'fa-stop' : 'fa-circle'} mr-1.5`}></i>
+              {activeTrack
+                ? isEs
+                  ? 'Detener y Guardar'
+                  : 'Stop & Save Track'
+                : isEs
+                  ? 'Iniciar Grabación'
+                  : 'Start Recording'}
+            </button>
+          </div>
+
+          {savedTracks.length === 0 ? (
+            <div className="p-8 text-center border border-dashed border-gray-800 rounded-xl text-xs text-gray-500">
+              No saved tracks yet. Start recording to save your expedition track for GPX export.
+            </div>
+          ) : (
+            savedTracks.map((tr) => (
+              <div
+                key={tr.id}
+                className="bg-gray-950/70 border border-gray-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-sm font-bold text-white">{tr.name}</p>
+                  <p className="text-xs text-gray-400 font-mono">
+                    {tr.mode.toUpperCase()} · {tr.points.length} pts ·{' '}
+                    {totalDistanceKm(tr.points).toFixed(2)} km ·{' '}
+                    {new Date(tr.startedAt).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exportTrackGPX(tr)}
+                    className="px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-amber-300"
+                  >
+                    <i className="fas fa-download mr-1"></i>GPX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void deleteSavedTrack(tr.id)}
+                    className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-red-900/60 text-xs text-red-300"
+                    title="Delete track"
+                  >
+                    <i className="fas fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </div>
   );
 };

@@ -1,0 +1,379 @@
+import React, { useContext, useMemo, useState } from 'react';
+import { NavigationContext } from '../App';
+import {
+  CitizenScienceObservation,
+  ObservationCategory,
+  QuickSightingDraftCoord,
+  SpeciesAiSuggestion,
+} from '../types';
+import {
+  BAJA_SPECIES_PRESETS,
+  FAUNA_ACTIONS,
+  FLORA_PHENOLOGY,
+  HABITAT_OPTIONS,
+  OBSERVATION_CATEGORIES,
+  TAXON_GROUPS_BY_CATEGORY,
+} from '../data/bajaSurData';
+import { saveOfflinePhotoBlob } from '../services/offlineStore';
+import { identifySpeciesFromPhoto } from '../services/geminiService';
+
+interface QuickSightingModalProps {
+  coord: QuickSightingDraftCoord;
+  onClose: () => void;
+}
+
+function formatLocalDateTimeInput(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function readCrewDefaults(): { observerName: string; boatName: string; captainName: string; guideName: string } {
+  try {
+    const raw = localStorage.getItem('auranav_citizen_science_crew_defaults');
+    if (!raw) return { observerName: '', boatName: '', captainName: '', guideName: '' };
+    const p = JSON.parse(raw);
+    return {
+      observerName: typeof p.observerName === 'string' ? p.observerName : '',
+      boatName: typeof p.boatName === 'string' ? p.boatName : '',
+      captainName: typeof p.captainName === 'string' ? p.captainName : '',
+      guideName: typeof p.guideName === 'string' ? p.guideName : '',
+    };
+  } catch {
+    return { observerName: '', boatName: '', captainName: '', guideName: '' };
+  }
+}
+
+const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose }) => {
+  const nav = useContext(NavigationContext);
+  if (!nav) return null;
+
+  const { operationMode, language, weather, isOnline, upsertLocalSighting, setActiveView } = nav;
+  const isEs = language === 'es';
+
+  const initialCat: ObservationCategory =
+    operationMode === 'land' ? 'terrestrial_flora' : 'marine_fauna';
+
+  const [category, setCategory] = useState<ObservationCategory>(initialCat);
+  const [faunaType, setFaunaType] = useState<string>(TAXON_GROUPS_BY_CATEGORY[initialCat][0]);
+  const [identification, setIdentification] = useState<string>('');
+  const [scientificName, setScientificName] = useState<string>('');
+  const [count, setCount] = useState<number>(1);
+  const [action, setAction] = useState<string>(
+    initialCat.includes('flora') ? FLORA_PHENOLOGY[0] : FAUNA_ACTIONS[0]
+  );
+  const [notes, setNotes] = useState<string>('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [isIdentifying, setIsIdentifying] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState<SpeciesAiSuggestion | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const isFlora = category === 'coastal_flora' || category === 'terrestrial_flora';
+  const presets = useMemo(
+    () => BAJA_SPECIES_PRESETS.filter((p) => p.category === category),
+    [category]
+  );
+
+  const handleCatChange = (next: ObservationCategory) => {
+    setCategory(next);
+    setFaunaType(TAXON_GROUPS_BY_CATEGORY[next][0]);
+    setAction(
+      next === 'coastal_flora' || next === 'terrestrial_flora'
+        ? FLORA_PHENOLOGY[0]
+        : FAUNA_ACTIONS[0]
+    );
+  };
+
+  const handleAiPhotoId = async () => {
+    if (!photoFile || !isOnline) return;
+    setIsIdentifying(true);
+    setErrorMsg(null);
+    try {
+      const suggestion = await identifySpeciesFromPhoto(photoFile, operationMode, language, coord);
+      setAiSuggestion(suggestion);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'AI identification unavailable.');
+    } finally {
+      setIsIdentifying(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!identification.trim()) {
+      setErrorMsg(isEs ? 'Ingresa una especie o identificación.' : 'Please enter a species name.');
+      return;
+    }
+
+    setIsSaving(true);
+    setErrorMsg(null);
+    try {
+      const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      let localPhotoBlobKey: string | undefined;
+      if (photoFile) {
+        localPhotoBlobKey = `photo-${id}`;
+        await saveOfflinePhotoBlob(localPhotoBlobKey, photoFile);
+      }
+
+      const crew = readCrewDefaults();
+      const weatherParts: string[] = [];
+      if (weather.conditionLabel) weatherParts.push(weather.conditionLabel);
+      if (weather.temperatureC != null) weatherParts.push(`${weather.temperatureC.toFixed(0)}°C`);
+      weatherParts.push(`Wind ${weather.windSpeed.toFixed(0)}kn @ ${weather.windDirection.toFixed(0)}°`);
+
+      const obs: CitizenScienceObservation = {
+        id,
+        timestamp: formatLocalDateTimeInput(),
+        category,
+        faunaType,
+        identification: identification.trim(),
+        scientificName: scientificName.trim(),
+        count: Math.max(1, Math.round(count || 1)),
+        action,
+        habitat: operationMode === 'land' ? HABITAT_OPTIONS[5] : HABITAT_OPTIONS[0],
+        lifeStageOrCondition: 'Unknown',
+        notes: notes.trim(),
+        lat: coord.lat,
+        lon: coord.lon,
+        gpsCoordinates: `${coord.lat.toFixed(6)}, ${coord.lon.toFixed(6)}`,
+        observerName: crew.observerName,
+        boatName: crew.boatName,
+        captainName: crew.captainName,
+        guideName: crew.guideName,
+        photoUrl: '',
+        photoFileName: photoFile?.name ?? '',
+        weatherSnapshot: weatherParts.join(' · '),
+        operationMode,
+        syncStatus: 'pending_sync',
+        localPhotoBlobKey,
+      };
+
+      await upsertLocalSighting(obs);
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save sighting.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+      <div className="max-w-lg w-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden">
+        <div className="px-4 py-3 bg-gray-950 border-b border-gray-800 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+              <i className="fas fa-binoculars text-cyan-400"></i>
+              {isEs ? 'Marcador Rápido de Avistamiento' : 'Quick-Mark Field Sighting'}
+            </h3>
+            <p className="text-[11px] font-mono text-cyan-300 mt-0.5">
+              WGS-84: {coord.lat.toFixed(6)}, {coord.lon.toFixed(6)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-gray-400 hover:text-white text-lg px-2"
+            aria-label="Close"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+          <div className="grid grid-cols-2 gap-1.5">
+            {OBSERVATION_CATEGORIES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => handleCatChange(c.id)}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold text-left flex items-center gap-2 ${
+                  category === c.id
+                    ? 'bg-gray-800 border-cyan-400 text-white'
+                    : 'bg-gray-950 border-gray-800 text-gray-400'
+                }`}
+              >
+                <i className={`fas ${c.icon}`} style={{ color: c.color }}></i>
+                <span className="truncate">{isEs ? c.labelEs : c.labelEn}</span>
+              </button>
+            ))}
+          </div>
+
+          <select
+            value=""
+            onChange={(e) => {
+              const p = presets.find((sp) => sp.scientificName === e.target.value);
+              if (p) {
+                setFaunaType(p.group);
+                setIdentification(isEs ? p.nameEs : p.nameEn);
+                setScientificName(p.scientificName);
+              }
+            }}
+            className="w-full bg-gray-950 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white"
+          >
+            <option value="">
+              {isEs ? '— Selección rápida de especie BCS —' : '— Quick-select Baja Sur species —'}
+            </option>
+            {presets.map((p) => (
+              <option key={p.scientificName} value={p.scientificName}>
+                {isEs ? p.nameEs : p.nameEn} ({p.scientificName})
+              </option>
+            ))}
+          </select>
+
+          <div className="grid grid-cols-3 gap-2">
+            <div className="col-span-2">
+              <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                {isEs ? 'Especie / ID' : 'Species / ID'} *
+              </label>
+              <input
+                type="text"
+                value={identification}
+                onChange={(e) => setIdentification(e.target.value)}
+                required
+                placeholder={isFlora ? 'Cardón / Mangrove' : 'Humpback Whale / Osprey'}
+                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                {isEs ? 'Cant.' : 'Count'}
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={count}
+                onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
+                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                {isFlora ? (isEs ? 'Fenología' : 'Phenology') : isEs ? 'Comportamiento' : 'Behavior'}
+              </label>
+              <select
+                value={action}
+                onChange={(e) => setAction(e.target.value)}
+                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2 py-1.5 text-xs text-white"
+              >
+                {(isFlora ? FLORA_PHENOLOGY : FAUNA_ACTIONS).map((a) => (
+                  <option key={a} value={a}>
+                    {a}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                {isEs ? 'Nombre Científico' : 'Scientific Name'}
+              </label>
+              <input
+                type="text"
+                value={scientificName}
+                onChange={(e) => setScientificName(e.target.value)}
+                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs italic text-white"
+              />
+            </div>
+          </div>
+
+          <textarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder={isEs ? 'Notas rápidas de campo...' : 'Quick field notes...'}
+            className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-950 border border-gray-800 rounded-lg p-2.5">
+            <label className="cursor-pointer text-xs text-gray-200 font-medium">
+              <i className="fas fa-camera text-cyan-400 mr-1.5"></i>
+              {photoFile ? photoFile.name : isEs ? 'Adjuntar foto (opcional)' : 'Attach photo (optional)'}
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  setPhotoFile(f);
+                  setAiSuggestion(null);
+                }}
+                className="hidden"
+              />
+            </label>
+            {photoFile && isOnline && (
+              <button
+                type="button"
+                onClick={handleAiPhotoId}
+                disabled={isIdentifying}
+                className="px-2.5 py-1 rounded bg-cyan-600/20 border border-cyan-500/40 text-xs font-semibold text-cyan-300"
+              >
+                <i className={`fas ${isIdentifying ? 'fa-spinner fa-spin' : 'fa-magic'} mr-1`}></i>
+                {isEs ? 'Sugerir con IA' : 'AI Identify'}
+              </button>
+            )}
+          </div>
+
+          {aiSuggestion && (
+            <div className="p-2.5 rounded-lg bg-cyan-950/50 border border-cyan-500/40 text-xs space-y-1">
+              <p className="font-semibold text-white">
+                {isEs ? aiSuggestion.commonNameEs : aiSuggestion.commonNameEn}{' '}
+                <span className="italic text-cyan-300">({aiSuggestion.scientificName})</span>
+              </p>
+              <p className="text-gray-300">{aiSuggestion.bcsNotes}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setCategory(aiSuggestion.category);
+                  setFaunaType(aiSuggestion.group);
+                  setIdentification(isEs ? aiSuggestion.commonNameEs : aiSuggestion.commonNameEn);
+                  setScientificName(aiSuggestion.scientificName);
+                  setAiSuggestion(null);
+                }}
+                className="px-2.5 py-1 rounded bg-cyan-600 text-white font-semibold text-xs"
+              >
+                {isEs ? 'Aplicar' : 'Apply'}
+              </button>
+            </div>
+          )}
+
+          {errorMsg && <p className="text-xs text-red-300">{errorMsg}</p>}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-800">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                setActiveView('science');
+              }}
+              className="text-xs text-cyan-300 hover:underline"
+            >
+              {isEs ? 'Abrir registro completo →' : 'Open Full Science Log →'}
+            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200"
+              >
+                {isEs ? 'Cancelar' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white"
+              >
+                <i className="fas fa-check mr-1.5"></i>
+                {isEs ? 'Guardar en Mapa' : 'Save Sighting'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default QuickSightingModal;

@@ -1,9 +1,12 @@
 import {
   CitizenScienceObservation,
+  ObservationCategory,
   SheetTabInfo,
   SpreadsheetSummary,
 } from '../types';
 
+// Preserves original A:N columns for full backward compatibility with existing sheets,
+// and appends O:T for Flora & Fauna taxonomy, abundance, habitat, condition, and weather.
 export const OBSERVATION_HEADERS = [
   'Timestamp',
   'Fauna Type',
@@ -19,8 +22,15 @@ export const OBSERVATION_HEADERS = [
   'Guide Name',
   'Photo URL',
   'Photo File Name',
+  'Category',
+  'Scientific Name',
+  'Count',
+  'Habitat',
+  'Life Stage / Condition',
+  'Weather Snapshot',
 ];
 
+const LAST_COL = 'T';
 const PHOTOS_FOLDER_NAME = 'AuraNav Citizen Science Photos';
 
 export class WorkspaceApiError extends Error {
@@ -136,7 +146,7 @@ export async function createSightingsSpreadsheet(
     },
     body: JSON.stringify({
       properties: {
-        title: title.trim() || 'AuraNav Citizen Science Marine Sightings',
+        title: title.trim() || 'AuraNav Baja Sur Citizen Science Log',
       },
       sheets: [
         {
@@ -160,8 +170,7 @@ export async function createSightingsSpreadsheet(
   const firstSheetId: number = created.sheets?.[0]?.properties?.sheetId ?? 0;
   const firstSheetTitle: string = created.sheets?.[0]?.properties?.title ?? 'Sightings';
 
-  // Write headers row
-  const headerRange = `${quoteSheetTitle(firstSheetTitle)}!A1:N1`;
+  const headerRange = `${quoteSheetTitle(firstSheetTitle)}!A1:${LAST_COL}1`;
   const headerRes = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(headerRange)}?valueInputOption=USER_ENTERED`,
     {
@@ -180,7 +189,6 @@ export async function createSightingsSpreadsheet(
     await parseErrorResponse(headerRes, 'Created sheet, but failed to initialize header row.');
   }
 
-  // Style header row cleanly (non-fatal if formatting fails)
   await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
     {
@@ -226,10 +234,25 @@ export async function createSightingsSpreadsheet(
   };
 }
 
+function normalizeCategory(raw: string | undefined): ObservationCategory {
+  if (
+    raw === 'marine_fauna' ||
+    raw === 'terrestrial_fauna' ||
+    raw === 'coastal_flora' ||
+    raw === 'terrestrial_flora'
+  ) {
+    return raw;
+  }
+  return 'marine_fauna';
+}
+
 function rowToObservation(row: string[], rowNumber: number): CitizenScienceObservation {
   const latVal = row[5] !== undefined && row[5] !== '' ? Number(row[5]) : null;
   const lonVal = row[6] !== undefined && row[6] !== '' ? Number(row[6]) : null;
+  const countVal = row[16] !== undefined && row[16] !== '' ? Number(row[16]) : 1;
+
   return {
+    id: `sheet-row-${rowNumber}`,
     rowNumber,
     timestamp: row[0] ?? '',
     faunaType: row[1] ?? '',
@@ -245,6 +268,13 @@ function rowToObservation(row: string[], rowNumber: number): CitizenScienceObser
     guideName: row[11] ?? '',
     photoUrl: row[12] ?? '',
     photoFileName: row[13] ?? '',
+    category: normalizeCategory(row[14]),
+    scientificName: row[15] ?? '',
+    count: Number.isFinite(countVal) && countVal > 0 ? Math.round(countVal) : 1,
+    habitat: row[17] ?? '',
+    lifeStageOrCondition: row[18] ?? '',
+    weatherSnapshot: row[19] ?? '',
+    syncStatus: 'synced',
   };
 }
 
@@ -270,6 +300,12 @@ function observationToRow(obs: CitizenScienceObservation): string[] {
     obs.guideName,
     obs.photoUrl,
     obs.photoFileName,
+    obs.category ?? 'marine_fauna',
+    obs.scientificName ?? '',
+    String(obs.count && obs.count > 0 ? Math.round(obs.count) : 1),
+    obs.habitat ?? '',
+    obs.lifeStageOrCondition ?? '',
+    obs.weatherSnapshot ?? '',
   ];
 }
 
@@ -278,7 +314,7 @@ export async function fetchObservations(
   spreadsheetId: string,
   sheetTitle: string
 ): Promise<{ observations: CitizenScienceObservation[]; hasHeaderRow: boolean }> {
-  const range = `${quoteSheetTitle(sheetTitle)}!A1:N1000`;
+  const range = `${quoteSheetTitle(sheetTitle)}!A1:${LAST_COL}1000`;
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}`,
     {
@@ -364,13 +400,16 @@ async function getOrCreatePhotosFolder(accessToken: string): Promise<string | nu
 
 export async function uploadObservationPhoto(
   accessToken: string,
-  file: File,
-  contextLabel: string
+  file: Blob,
+  contextLabel: string,
+  originalFileName = 'photo.jpg'
 ): Promise<{ id: string; name: string; webViewLink: string }> {
   const folderId = await getOrCreatePhotosFolder(accessToken).catch(() => null);
   const safeStamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const cleanLabel = contextLabel.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40) || 'sighting';
-  const ext = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.')) : '.jpg';
+  const ext = originalFileName.includes('.')
+    ? originalFileName.slice(originalFileName.lastIndexOf('.'))
+    : '.jpg';
   const uploadName = `${safeStamp}_${cleanLabel}${ext}`;
 
   const metadata: Record<string, unknown> = {
@@ -419,7 +458,7 @@ export async function appendObservationRow(
   needsHeaderRow: boolean
 ): Promise<void> {
   if (needsHeaderRow) {
-    const headerRange = `${quoteSheetTitle(sheetTitle)}!A1:N1`;
+    const headerRange = `${quoteSheetTitle(sheetTitle)}!A1:${LAST_COL}1`;
     const headerRes = await fetch(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(headerRange)}?valueInputOption=USER_ENTERED`,
       {
@@ -438,7 +477,7 @@ export async function appendObservationRow(
     }
   }
 
-  const appendRange = `${quoteSheetTitle(sheetTitle)}!A:N`;
+  const appendRange = `${quoteSheetTitle(sheetTitle)}!A:${LAST_COL}`;
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(appendRange)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
     {
@@ -465,7 +504,7 @@ export async function updateObservationRow(
   rowNumber: number,
   observation: CitizenScienceObservation
 ): Promise<void> {
-  const range = `${quoteSheetTitle(sheetTitle)}!A${rowNumber}:N${rowNumber}`;
+  const range = `${quoteSheetTitle(sheetTitle)}!A${rowNumber}:${LAST_COL}${rowNumber}`;
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`,
     {
