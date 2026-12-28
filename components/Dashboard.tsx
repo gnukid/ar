@@ -1,4 +1,4 @@
-import React, { useContext, useState, useRef, useEffect, useMemo } from 'react';
+import React, { useContext, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import DataPanel from './DataPanel';
 import { NavigationContext } from '../App';
 import MapLayers from './MapLayers';
@@ -241,6 +241,31 @@ const Dashboard: React.FC = () => {
     lon: number;
   } | null>(null);
   const [mapTypeId, setMapTypeId] = useState<GoogleMapTypeId>('hybrid');
+  const [isMapOptionsOpen, setIsMapOptionsOpen] = useState(false);
+  const [isDataPanelOpen, setIsDataPanelOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [acknowledgedZoneIds, setAcknowledgedZoneIds] = useState<string[]>(() => {
+    try {
+      const saved = sessionStorage.getItem('auranav_dismissed_anp_zones');
+      return saved ? (JSON.parse(saved) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const dismissProtectedZone = useCallback((zoneId: string) => {
+    setAcknowledgedZoneIds((prev) => {
+      if (prev.includes(zoneId)) return prev;
+      const next = [...prev, zoneId];
+      try {
+        sessionStorage.setItem('auranav_dismissed_anp_zones', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const resizeObserver = new ResizeObserver((entries) => {
@@ -394,9 +419,12 @@ const Dashboard: React.FC = () => {
   return (
     <div className="flex-grow flex flex-col md:flex-row h-full overflow-hidden">
       <div
-        className="flex-grow relative bg-gray-950 min-h-[340px]"
+        className="flex-grow relative bg-gray-950 min-h-[280px]"
         onContextMenu={handleContextMenu}
-        onClick={() => setContextMenu(null)}
+        onClick={() => {
+          setContextMenu(null);
+          setIsMapOptionsOpen(false);
+        }}
       >
         <div ref={mapContainerRef} className="w-full h-full bg-slate-950 overflow-hidden relative">
           {visualOptions.showMaps ? (
@@ -421,7 +449,10 @@ const Dashboard: React.FC = () => {
                 onZoomChange={handleMapZoomChange}
                 mapTypeId={mapTypeId}
                 onRightClickMap={handleRightClickGoogleMap}
-                onMapClick={() => setContextMenu(null)}
+                onMapClick={() => {
+                  setContextMenu(null);
+                  setIsMapOptionsOpen(false);
+                }}
               />
               {visualOptions.showWeatherOverlay && mapSize.width > 0 && (
                 <svg
@@ -603,7 +634,7 @@ const Dashboard: React.FC = () => {
         </div>
 
         {/* Top-Left: Compact GPS Fix HUD & Active Protected Area Alert */}
-        <div className="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[320px] pointer-events-none">
+        <div className="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[calc(100vw-24px)] sm:max-w-[320px] pointer-events-none">
           <div className="pointer-events-auto bg-gray-950/85 backdrop-blur-md border border-gray-800 rounded-lg px-3 py-2 text-xs shadow-lg">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-cyan-300 font-semibold tabular-nums">
@@ -645,18 +676,69 @@ const Dashboard: React.FC = () => {
             )}
           </div>
 
-          {/* Active CONANP Protected Area / NOM-131 Ribbon */}
-          {activeProtectedZones.length > 0 && (
-            <div className="pointer-events-auto bg-emerald-950/90 backdrop-blur-md border border-emerald-500/50 rounded-lg px-3 py-2 text-xs shadow-lg">
-              <p className="font-bold text-emerald-200 flex items-center gap-1.5">
-                <i className="fas fa-shield-alt text-emerald-400"></i>
-                {isEs ? activeProtectedZones[0].nameEs : activeProtectedZones[0].nameEn}
-              </p>
-              <p className="text-[11px] text-emerald-100/90 mt-0.5 leading-snug">
-                {isEs ? activeProtectedZones[0].rulesEs : activeProtectedZones[0].rulesEn}
-              </p>
-            </div>
-          )}
+          {/* Active CONANP Protected Area / NOM-131 Ribbon (Dismisses completely on tap) */}
+          {activeProtectedZones.length > 0 && (() => {
+            const activeZone = activeProtectedZones[0];
+            if (acknowledgedZoneIds.includes(activeZone.id)) {
+              return null;
+            }
+            const zoneName = isEs ? activeZone.nameEs : activeZone.nameEn;
+            const zoneRules = isEs ? activeZone.rulesEs : activeZone.rulesEn;
+
+            return (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dismissProtectedZone(activeZone.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dismissProtectedZone(activeZone.id);
+                  }
+                }}
+                className="pointer-events-auto cursor-pointer bg-emerald-950/95 backdrop-blur-md border border-emerald-500/60 rounded-lg px-3 py-2.5 text-xs shadow-xl active:opacity-80"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-bold text-emerald-200 flex items-center gap-1.5 leading-snug">
+                    <i className="fas fa-shield-alt text-emerald-400 shrink-0"></i>
+                    <span>{zoneName}</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissProtectedZone(activeZone.id);
+                    }}
+                    aria-label={isEs ? 'Cerrar aviso de área protegida' : 'Dismiss protected area alert'}
+                    className="text-emerald-300/80 hover:text-white p-1 -mt-1 -mr-1 rounded transition-colors shrink-0"
+                  >
+                    <i className="fas fa-times"></i>
+                  </button>
+                </div>
+                <p className="text-[11px] text-emerald-100/90 mt-1 leading-snug">{zoneRules}</p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-emerald-300/80">
+                    {isEs ? 'Toca para cerrar' : 'Tap anywhere to dismiss'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      dismissProtectedZone(activeZone.id);
+                    }}
+                    className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5"
+                  >
+                    <i className="fas fa-check text-[11px]"></i>
+                    <span>{isEs ? 'Entendido' : 'Acknowledge'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {mobWaypoint && mobInfo && !isLand && (
             <div className="pointer-events-auto bg-red-700/90 text-white p-3 rounded-lg shadow-lg border border-red-400">
@@ -676,44 +758,199 @@ const Dashboard: React.FC = () => {
           )}
         </div>
 
-        {/* Top-Right: Map Type & Offline Chart Switcher */}
-        <div className="absolute top-3 right-3 z-20 flex flex-wrap items-center justify-end gap-1.5">
-          {visualOptions.showMaps && (
-            <div className="flex bg-gray-950/85 backdrop-blur-sm border border-gray-700 rounded-lg overflow-hidden shadow-lg text-xs">
-              {(['hybrid', 'satellite', 'terrain', 'roadmap'] as GoogleMapTypeId[]).map((type) => (
+        {/* Top-Right: Collapsible Map Options & Telemetry Panel Toggles */}
+        <div
+          className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsMapOptionsOpen((open) => !open)}
+              aria-expanded={isMapOptionsOpen}
+              aria-label={isEs ? 'Opciones de mapa' : 'Map options'}
+              title={isEs ? 'Mostrar / ocultar opciones de mapa' : 'Show / hide map options'}
+              className={`h-10 px-3 rounded-lg text-xs font-semibold border shadow-lg backdrop-blur-md transition-colors flex items-center gap-1.5 ${
+                isMapOptionsOpen
+                  ? 'bg-cyan-600 border-cyan-400 text-white'
+                  : 'bg-gray-950/90 border-gray-700 text-gray-100 hover:bg-gray-800'
+              }`}
+            >
+              <i className={`fas ${isMapOptionsOpen ? 'fa-times' : 'fa-layer-group'}`}></i>
+              <span className="hidden sm:inline">
+                {isEs ? 'Opciones Mapa' : 'Map Options'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsDataPanelOpen((open) => !open)}
+              aria-expanded={isDataPanelOpen}
+              aria-label={isEs ? 'Panel de instrumentos' : 'Telemetry panel'}
+              title={
+                isDataPanelOpen
+                  ? isEs
+                    ? 'Ocultar panel de instrumentos'
+                    : 'Hide telemetry panel'
+                  : isEs
+                    ? 'Mostrar panel de instrumentos'
+                    : 'Show telemetry panel'
+              }
+              className={`h-10 px-3 rounded-lg text-xs font-semibold border shadow-lg backdrop-blur-md transition-colors flex items-center gap-1.5 ${
+                isDataPanelOpen
+                  ? 'bg-gray-800/95 border-cyan-500/60 text-cyan-300'
+                  : 'bg-gray-950/90 border-gray-700 text-gray-100 hover:bg-gray-800'
+              }`}
+            >
+              <i className={`fas ${isDataPanelOpen ? 'fa-chevron-right' : 'fa-sliders-h'}`}></i>
+              <span className="hidden sm:inline">
+                {isEs ? 'Datos' : 'Data'}
+              </span>
+            </button>
+          </div>
+
+          {isMapOptionsOpen && (
+            <div className="w-[240px] max-w-[calc(100vw-24px)] bg-gray-950/95 backdrop-blur-md border border-gray-700/90 rounded-xl p-3 shadow-2xl text-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-gray-800 pb-2">
+                <span className="font-bold text-gray-100 flex items-center gap-1.5">
+                  <i className="fas fa-map text-cyan-400"></i>
+                  {isEs ? 'Opciones del Mapa' : 'Map Options'}
+                </span>
                 <button
-                  key={type}
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setMapTypeId(type);
-                  }}
-                  className={`px-2 py-1.5 capitalize transition-colors ${
-                    mapTypeId === type
-                      ? 'bg-cyan-600 text-white font-semibold'
-                      : 'text-gray-300 hover:bg-gray-800'
-                  }`}
+                  onClick={() => setIsMapOptionsOpen(false)}
+                  className="text-gray-400 hover:text-white p-1 -mr-1"
+                  aria-label={isEs ? 'Cerrar' : 'Close'}
                 >
-                  {type === 'roadmap' ? 'Map' : type}
+                  <i className="fas fa-times"></i>
                 </button>
-              ))}
+              </div>
+
+              {/* Base Map Source */}
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                  {isEs ? 'Mapa Base' : 'Base Map'}
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setVisualOptions((v) => ({ ...v, showMaps: true }))}
+                    className={`px-2.5 py-1.5 rounded-md font-semibold border transition-colors ${
+                      visualOptions.showMaps
+                        ? 'bg-cyan-600 border-cyan-400 text-white'
+                        : 'bg-gray-900 border-gray-700 text-gray-300 hover:bg-gray-800'
+                    }`}
+                  >
+                    {isEs ? 'Google Maps' : 'Google Maps'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisualOptions((v) => ({ ...v, showMaps: false }))}
+                    className={`px-2.5 py-1.5 rounded-md font-semibold border transition-colors ${
+                      !visualOptions.showMaps
+                        ? 'bg-cyan-600 border-cyan-400 text-white'
+                        : 'bg-gray-900 border-gray-700 text-gray-300 hover:bg-gray-800'
+                    }`}
+                  >
+                    {isEs ? 'Carta Offline' : 'Offline Chart'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Google Map Type */}
+              {visualOptions.showMaps && (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    {isEs ? 'Estilo de Mapa' : 'Map Style'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['hybrid', 'satellite', 'terrain', 'roadmap'] as GoogleMapTypeId[]).map(
+                      (type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => setMapTypeId(type)}
+                          className={`px-2.5 py-1.5 rounded-md capitalize border transition-colors ${
+                            mapTypeId === type
+                              ? 'bg-cyan-600/90 border-cyan-400 text-white font-semibold'
+                              : 'bg-gray-900 border-gray-700 text-gray-300 hover:bg-gray-800'
+                          }`}
+                        >
+                          {type === 'roadmap' ? (isEs ? 'Mapa' : 'Map') : type}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Map Layers */}
+              <div className="space-y-1.5">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                  {isEs ? 'Capas' : 'Layers'}
+                </p>
+                <div className="space-y-1">
+                  {(
+                    [
+                      {
+                        key: 'showSightings',
+                        label: isEs ? 'Avistamientos' : 'Sightings',
+                        icon: 'fa-binoculars',
+                      },
+                      {
+                        key: 'showProtectedAreas',
+                        label: isEs ? 'Áreas Protegidas (ANP)' : 'Protected Areas',
+                        icon: 'fa-shield-alt',
+                      },
+                      {
+                        key: 'showTrack',
+                        label: isEs ? 'Track GPS' : 'GPS Track',
+                        icon: 'fa-route',
+                      },
+                      {
+                        key: 'showTransects',
+                        label: isEs ? 'Transectos' : 'Survey Transects',
+                        icon: 'fa-project-diagram',
+                      },
+                      {
+                        key: 'showWeatherOverlay',
+                        label: isEs ? 'Viento / Clima' : 'Wind / Weather',
+                        icon: 'fa-wind',
+                      },
+                    ] as const
+                  ).map((layer) => {
+                    const enabled = visualOptions[layer.key];
+                    return (
+                      <button
+                        key={layer.key}
+                        type="button"
+                        onClick={() =>
+                          setVisualOptions((v) => ({ ...v, [layer.key]: !v[layer.key] }))
+                        }
+                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md border transition-colors ${
+                          enabled
+                            ? 'bg-cyan-950/60 border-cyan-500/50 text-cyan-200'
+                            : 'bg-gray-900 border-gray-800 text-gray-400 hover:text-gray-200'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <i className={`fas ${layer.icon} w-3.5 text-center`}></i>
+                          <span>{layer.label}</span>
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase ${
+                            enabled ? 'text-cyan-400' : 'text-gray-500'
+                          }`}
+                        >
+                          {enabled ? (isEs ? 'Sí' : 'On') : isEs ? 'No' : 'Off'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setVisualOptions((v) => ({ ...v, showMaps: !v.showMaps }));
-            }}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border shadow-lg backdrop-blur-sm transition-colors flex items-center gap-1.5 ${
-              visualOptions.showMaps
-                ? 'bg-cyan-600/90 border-cyan-400 text-white hover:bg-cyan-500'
-                : 'bg-gray-950/85 border-gray-700 text-gray-200 hover:bg-gray-800'
-            }`}
-          >
-            <i className="fas fa-map"></i>
-            <span>{visualOptions.showMaps ? 'Maps On' : 'Offline Chart'}</span>
-          </button>
         </div>
 
         {/* Bottom-Left: 1-Tap Quick-Mark Sighting & Track Recording */}
@@ -799,10 +1036,12 @@ const Dashboard: React.FC = () => {
         )}
       </div>
 
-      {/* Right Side Telemetry & Field Panel */}
-      <div className="w-full md:w-[340px] xl:w-[370px] bg-gray-900/95 border-t md:border-t-0 md:border-l border-gray-800 overflow-y-auto shrink-0">
-        <DataPanel />
-      </div>
+      {/* Right Side Telemetry & Field Panel (Collapsible to maximize mobile map space) */}
+      {isDataPanelOpen && (
+        <div className="w-full max-h-[48vh] md:max-h-none md:w-[340px] xl:w-[370px] bg-gray-900/95 border-t md:border-t-0 md:border-l border-gray-800 overflow-y-auto shrink-0">
+          <DataPanel />
+        </div>
+      )}
     </div>
   );
 };
