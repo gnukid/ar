@@ -545,8 +545,51 @@ const App: React.FC = () => {
     setAlarms((prev) => prev.map((a) => (a.id === id ? { ...a, acknowledged: true } : a)));
   };
 
+  const closeAllOverlays = () => {
+    setIsAlertsPanelOpen(false);
+    setIsNavLogOpen(false);
+    setIsSettingsOpen(false);
+    setMobConfirmOpen(false);
+    setAnchorModalOpen(false);
+  };
+
+  const hasOpenOverlay =
+    isAlertsPanelOpen || isNavLogOpen || isSettingsOpen || mobConfirmOpen || anchorModalOpen;
+
+  const toggleView = (view: 'dashboard' | 'route' | 'science' | 'safety') => {
+    if (hasOpenOverlay) {
+      closeAllOverlays();
+      setActiveView(view);
+      return;
+    }
+    if (view === 'dashboard') {
+      setActiveView('dashboard');
+      return;
+    }
+    setActiveView((prev) => (prev === view ? 'dashboard' : view));
+  };
+
+  const toggleOverlayPanel = (panel: 'alerts' | 'navlog' | 'settings') => {
+    const isCurrentlyOpen =
+      (panel === 'alerts' && isAlertsPanelOpen) ||
+      (panel === 'navlog' && isNavLogOpen) ||
+      (panel === 'settings' && isSettingsOpen);
+
+    closeAllOverlays();
+    if (!isCurrentlyOpen) {
+      if (panel === 'alerts') setIsAlertsPanelOpen(true);
+      if (panel === 'navlog') setIsNavLogOpen(true);
+      if (panel === 'settings') setIsSettingsOpen(true);
+    }
+  };
+
   // --- SAFETY FEATURE HANDLERS (CUSTOM IN-APP MODALS, NO window.confirm / prompt) ---
   const handleMob = () => {
+    if (mobConfirmOpen) {
+      setMobConfirmOpen(false);
+      return;
+    }
+    closeAllOverlays();
     if (mobWaypoint) {
       setMobWaypoint({ lat: ownShip.lat, lon: ownShip.lon });
       setActiveView('dashboard');
@@ -567,6 +610,11 @@ const App: React.FC = () => {
   };
 
   const toggleAnchorWatch = () => {
+    if (anchorModalOpen) {
+      setAnchorModalOpen(false);
+      return;
+    }
+    closeAllOverlays();
     if (anchorStatus.active) {
       setAnchorStatus({ ...anchorStatus, active: false });
       addManualLogNote('Anchor Watch disengaged');
@@ -683,7 +731,7 @@ const App: React.FC = () => {
         )}
 
         {/* Top Compact Expedition Control Ribbon */}
-        <header className="h-12 bg-gray-950 border-b border-gray-800 px-3 flex items-center justify-between gap-2 shrink-0 z-30">
+        <header className="h-12 bg-gray-950 border-b border-gray-800 px-3 flex items-center justify-between gap-2 shrink-0 z-[60]">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-7 h-7 rounded-md bg-cyan-600/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 font-bold text-xs shrink-0">
               AN
@@ -751,13 +799,14 @@ const App: React.FC = () => {
 
         {/* Main Shell: Left Rail + Active View */}
         <div className="flex-grow flex min-h-0">
-          <aside className="w-14 sm:w-16 bg-gray-950 border-r border-gray-800 flex flex-col items-center py-3 gap-2 z-30 shrink-0">
+          <aside className="w-14 sm:w-16 bg-gray-950 border-r border-gray-800 flex flex-col items-center py-3 gap-2 z-[60] shrink-0">
             <nav className="flex flex-col gap-1.5">
               <button
                 type="button"
-                onClick={() => setActiveView('dashboard')}
+                onClick={() => toggleView('dashboard')}
+                aria-pressed={activeView === 'dashboard' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
-                  activeView === 'dashboard'
+                  activeView === 'dashboard' && !hasOpenOverlay
                     ? 'bg-cyan-600 text-white'
                     : 'text-gray-400 hover:bg-gray-800 hover:text-white'
                 }`}
@@ -767,9 +816,10 @@ const App: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveView('route')}
+                onClick={() => toggleView('route')}
+                aria-pressed={activeView === 'route' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
-                  activeView === 'route'
+                  activeView === 'route' && !hasOpenOverlay
                     ? 'bg-cyan-600 text-white'
                     : 'text-gray-400 hover:bg-gray-800 hover:text-white'
                 }`}
@@ -779,9 +829,10 @@ const App: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveView('science')}
+                onClick={() => toggleView('science')}
+                aria-pressed={activeView === 'science' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg relative flex items-center justify-center transition-colors ${
-                  activeView === 'science'
+                  activeView === 'science' && !hasOpenOverlay
                     ? 'bg-cyan-600 text-white'
                     : 'text-gray-400 hover:bg-gray-800 hover:text-white'
                 }`}
@@ -796,9 +847,10 @@ const App: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveView('safety')}
+                onClick={() => toggleView('safety')}
+                aria-pressed={activeView === 'safety' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
-                  activeView === 'safety'
+                  activeView === 'safety' && !hasOpenOverlay
                     ? 'bg-emerald-600 text-white'
                     : 'text-gray-400 hover:bg-gray-800 hover:text-white'
                 }`}
@@ -814,8 +866,9 @@ const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleMob}
+                    aria-pressed={Boolean(mobWaypoint) || mobConfirmOpen}
                     className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
-                      mobWaypoint
+                      mobWaypoint || mobConfirmOpen
                         ? 'bg-red-600 text-white'
                         : 'text-red-400 hover:bg-red-500/20'
                     }`}
@@ -826,8 +879,9 @@ const App: React.FC = () => {
                   <button
                     type="button"
                     onClick={toggleAnchorWatch}
+                    aria-pressed={anchorStatus.active || anchorModalOpen}
                     className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
-                      anchorStatus.active
+                      anchorStatus.active || anchorModalOpen
                         ? 'bg-cyan-600/25 text-cyan-300 border border-cyan-500/50'
                         : 'text-gray-400 hover:bg-gray-800 hover:text-white'
                     }`}
@@ -840,13 +894,18 @@ const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setIsAlertsPanelOpen(true)}
-                className="w-10 h-10 rounded-lg relative flex items-center justify-center text-gray-400 hover:bg-gray-800 hover:text-white transition-colors"
+                onClick={() => toggleOverlayPanel('alerts')}
+                aria-pressed={isAlertsPanelOpen}
+                className={`w-10 h-10 rounded-lg relative flex items-center justify-center transition-colors ${
+                  isAlertsPanelOpen
+                    ? 'bg-red-600/90 text-white'
+                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                }`}
                 title={t(language, 'alerts')}
               >
                 <i
                   className={`fas fa-bell ${
-                    unackedAlarmCount > 0 ? 'text-amber-400 animate-bell-shake' : ''
+                    unackedAlarmCount > 0 && !isAlertsPanelOpen ? 'text-amber-400 animate-bell-shake' : ''
                   }`}
                 ></i>
                 {unackedAlarmCount > 0 && (
@@ -858,8 +917,13 @@ const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setIsNavLogOpen(true)}
-                className="w-10 h-10 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-800 hover:text-white transition-colors"
+                onClick={() => toggleOverlayPanel('navlog')}
+                aria-pressed={isNavLogOpen}
+                className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
+                  isNavLogOpen
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                }`}
                 title={t(language, 'navLog')}
               >
                 <i className="fas fa-book-open"></i>
@@ -867,8 +931,13 @@ const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setIsSettingsOpen(true)}
-                className="w-10 h-10 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-800 hover:text-white transition-colors"
+                onClick={() => toggleOverlayPanel('settings')}
+                aria-pressed={isSettingsOpen}
+                className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
+                  isSettingsOpen
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                }`}
                 title={t(language, 'settings')}
               >
                 <i className="fas fa-cog"></i>
@@ -904,8 +973,14 @@ const App: React.FC = () => {
 
         {/* Custom MOB Confirmation Modal */}
         {mobConfirmOpen && (
-          <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-            <div className="max-w-sm w-full bg-gray-900 border border-red-500/60 rounded-xl shadow-2xl p-5 space-y-4">
+          <div
+            onClick={() => setMobConfirmOpen(false)}
+            className="fixed inset-0 pl-14 sm:pl-16 pt-12 z-50 bg-black/75 flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-sm w-full bg-gray-900 border border-red-500/60 rounded-xl shadow-2xl p-5 space-y-4"
+            >
               <h3 className="text-base font-bold text-red-400 flex items-center gap-2">
                 <i className="fas fa-life-ring"></i>
                 {language === 'es' ? '¿Activar Hombre al Agua (MOB)?' : 'Activate Man Overboard (MOB)?'}
@@ -937,8 +1012,12 @@ const App: React.FC = () => {
 
         {/* Custom Anchor Watch Radius Modal */}
         {anchorModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div
+            onClick={() => setAnchorModalOpen(false)}
+            className="fixed inset-0 pl-14 sm:pl-16 pt-12 z-50 bg-black/75 flex items-center justify-center p-4"
+          >
             <form
+              onClick={(e) => e.stopPropagation()}
               onSubmit={confirmAnchorWatch}
               className="max-w-sm w-full bg-gray-900 border border-cyan-500/50 rounded-xl shadow-2xl p-5 space-y-4"
             >

@@ -82,8 +82,14 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
   const isEs = language === 'es';
 
   return (
-    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3">
-      <div className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 pl-14 sm:pl-16 pt-12 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden"
+      >
         <header className="flex justify-between items-center p-4 border-b border-gray-800">
           <h2 className="text-lg font-bold text-cyan-300">
             <i className="fas fa-cog mr-2"></i>
