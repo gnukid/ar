@@ -5,6 +5,8 @@ import PWAInstallButton from './PWAInstallButton';
 
 interface SettingsPanelProps {
   onClose: () => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms') => void;
+  onOpenFeedback?: () => void;
 }
 
 const NumberInput: React.FC<{
@@ -59,7 +61,11 @@ const Toggle: React.FC<{
   </div>
 );
 
-const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
+const SettingsPanel: React.FC<SettingsPanelProps> = ({
+  onClose,
+  onOpenLegal,
+  onOpenFeedback,
+}) => {
   const navData = useContext(NavigationContext);
   if (!navData) return null;
 
@@ -266,6 +272,53 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ onClose }) => {
               <i className="fas fa-magic mr-1.5 text-cyan-400"></i>
               {isEs ? 'Asistente de Inicio' : 'Re-run Quick Setup'}
             </button>
+          </div>
+
+          {/* Support, Feedback & Legal */}
+          <div className="pt-3 border-t border-gray-800 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+              {isEs ? 'Soporte y Documentación Legal' : 'Support, Feedback & Legal'}
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {onOpenFeedback && (
+                <button
+                  type="button"
+                  onClick={onOpenFeedback}
+                  className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/50 text-xs font-semibold text-cyan-200"
+                >
+                  <i className="fas fa-comment-dots mr-1.5"></i>
+                  {isEs ? 'Enviar Comentarios / Reportar Error' : 'Feedback / Report Issue'}
+                </button>
+              )}
+              {onOpenLegal && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('privacy')}
+                    className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200"
+                  >
+                    <i className="fas fa-user-shield mr-1.5 text-cyan-400"></i>
+                    {isEs ? 'Política de Privacidad' : 'Privacy Policy'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('terms')}
+                    className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200"
+                  >
+                    <i className="fas fa-file-contract mr-1.5 text-cyan-400"></i>
+                    {isEs ? 'Términos de Servicio' : 'Terms of Service'}
+                  </button>
+                </>
+              )}
+            </div>
+            <div className="flex items-center justify-between pt-1 text-[11px] text-gray-500">
+              <img
+                src="/assets/aistudio/Ooto_Wavelt_Logo-removebg-youtube_b7c44a62.png"
+                alt="Ooto"
+                className="h-4 w-auto object-contain brightness-0 invert opacity-70"
+              />
+              <span>ootoout@gmail.com</span>
+            </div>
           </div>
         </div>
       </div>

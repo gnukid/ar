@@ -1,6 +1,8 @@
 import 'dotenv/config';
+import crypto from 'node:crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import fs from 'fs';
+import nodemailer from 'nodemailer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
@@ -651,6 +653,338 @@ Rules:
       }
       res.status(status).json({ error: message });
     }
+  });
+
+  // Validated, rate-limited Nodemailer SMTP feedback & request endpoint -> ootoout@gmail.com
+  const cleanEnvValue = (value: string | undefined): string =>
+    (value ?? '').trim().replace(/^["']|["']$/g, '').trim();
+
+  const stripHeaderBreaks = (val: string): string => val.replace(/[\r\n]+/g, ' ').trim();
+
+  const escapeHtml = (value: string): string =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const ADMIN_AUDIT_EMAIL = cleanEnvValue(process.env.ADMIN_AUDIT_EMAIL) || 'ootoout@gmail.com';
+  const FEEDBACK_CATEGORIES: Record<string, string> = {
+    bug: 'Issue Report',
+    feedback: 'General Feedback',
+    suggestion: 'Suggestion',
+    update_request: 'Update Request',
+  };
+
+  interface FeedbackEmailDelivery {
+    status: 'sent' | 'smtp-not-configured' | 'failed';
+    messageId?: string;
+    detail: string;
+  }
+
+  interface FeedbackSubmissionRecord {
+    ticketId: string;
+    category: string;
+    categoryLabel: string;
+    senderName: string;
+    senderEmail: string;
+    senderAffiliation: string;
+    recipientName: string;
+    recipientEmail: string;
+    subject: string;
+    message: string;
+    diagnostics: string;
+    createdAt: string;
+  }
+
+  interface SmtpConfig {
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    pass: string;
+    from: string;
+  }
+
+  const getSmtpConfig = (): SmtpConfig | null => {
+    const user = cleanEnvValue(process.env.SMTP_USER);
+    const rawPass = cleanEnvValue(process.env.SMTP_PASS);
+    let host = cleanEnvValue(process.env.SMTP_HOST);
+
+    // Auto-infer Gmail SMTP when a Gmail address is provided without an explicit host
+    if (!host && /@(gmail|googlemail)\.com$/i.test(user)) {
+      host = 'smtp.gmail.com';
+    }
+
+    if (!host || !user || !rawPass) {
+      return null;
+    }
+
+    const isGmailHost = /gmail\.com$/i.test(host);
+    // Strip spaces from 16-character Gmail App Passwords if pasted with spaces
+    const pass = isGmailHost ? rawPass.replace(/\s+/g, '') : rawPass;
+
+    const rawPort = cleanEnvValue(process.env.SMTP_PORT);
+    const parsedPort = Number(rawPort);
+    const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
+
+    const rawSecure = cleanEnvValue(process.env.SMTP_SECURE).toLowerCase();
+    const secure =
+      rawSecure === 'true' || rawSecure === '1'
+        ? true
+        : rawSecure === 'false' || rawSecure === '0'
+          ? false
+          : port === 465;
+
+    const from = cleanEnvValue(process.env.SMTP_FROM) || `"AuraNav by Ooto" <${user}>`;
+    return { host, port, secure, user, pass, from };
+  };
+
+  const dispatchFeedbackEmail = async (
+    record: FeedbackSubmissionRecord
+  ): Promise<FeedbackEmailDelivery> => {
+    const smtp = getSmtpConfig();
+    if (!smtp) {
+      return {
+        status: 'smtp-not-configured',
+        detail:
+          'SMTP delivery is not configured on this server (set SMTP_HOST, SMTP_USER, and SMTP_PASS). Use the email client button or receipt export below.',
+      };
+    }
+
+    const subjectLine = `[AuraNav ${record.categoryLabel}] ${record.subject} (${record.ticketId})`;
+    const textBody = [
+      'AURANAV BY OOTO — FEEDBACK & REQUEST SUBMISSION',
+      '================================================',
+      `Ticket ID:     ${record.ticketId}`,
+      `Category:      ${record.categoryLabel}`,
+      `Recipient:     ${record.recipientName} <${record.recipientEmail}>`,
+      `Sender Name:   ${record.senderName}`,
+      `Sender Email:  ${record.senderEmail}`,
+      record.senderAffiliation ? `Vessel / Org:  ${record.senderAffiliation}` : null,
+      `Submitted UTC: ${record.createdAt}`,
+      '',
+      `Subject: ${record.subject}`,
+      '',
+      'Details / Comments:',
+      record.message,
+      record.diagnostics ? `\n---\nApp Diagnostics:\n${record.diagnostics}` : null,
+    ]
+      .filter((line): line is string => line !== null)
+      .join('\n');
+
+    const htmlBody = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+        <div style="background: #082f49; color: #ffffff; padding: 18px 22px;">
+          <div style="font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #7dd3fc;">AuraNav by Ooto · ${escapeHtml(record.categoryLabel)}</div>
+          <h2 style="margin: 6px 0 0; font-size: 18px; font-weight: 700;">${escapeHtml(record.subject)}</h2>
+        </div>
+        <div style="padding: 20px 22px; background: #ffffff;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
+            <tr><td style="padding: 6px 0; color: #64748b; width: 130px;">Ticket ID</td><td style="padding: 6px 0; font-family: monospace; font-weight: 700;">${escapeHtml(record.ticketId)}</td></tr>
+            <tr><td style="padding: 6px 0; color: #64748b;">Desk</td><td style="padding: 6px 0;">${escapeHtml(record.recipientName)} (${escapeHtml(record.recipientEmail)})</td></tr>
+            <tr><td style="padding: 6px 0; color: #64748b;">From</td><td style="padding: 6px 0;">${escapeHtml(record.senderName)} &lt;${escapeHtml(record.senderEmail)}&gt;</td></tr>
+            ${record.senderAffiliation ? `<tr><td style="padding: 6px 0; color: #64748b;">Vessel / Role</td><td style="padding: 6px 0;">${escapeHtml(record.senderAffiliation)}</td></tr>` : ''}
+            <tr><td style="padding: 6px 0; color: #64748b;">Submitted (UTC)</td><td style="padding: 6px 0;">${escapeHtml(record.createdAt)}</td></tr>
+          </table>
+          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; font-size: 14px; line-height: 1.55; white-space: pre-wrap;">${escapeHtml(record.message)}</div>
+          ${
+            record.diagnostics
+              ? `<div style="margin-top: 14px; padding: 10px 12px; background: #f1f5f9; border-radius: 6px; font-family: monospace; font-size: 11px; color: #475569; white-space: pre-wrap;">${escapeHtml(record.diagnostics)}</div>`
+              : ''
+          }
+        </div>
+      </div>
+    `.trim();
+
+    const mailOptions = {
+      from: smtp.from,
+      to: record.recipientEmail,
+      replyTo: `"${record.senderName.replace(/"/g, '')}" <${record.senderEmail}>`,
+      subject: subjectLine,
+      text: textBody,
+      html: htmlBody,
+    };
+
+    const attempts: Array<{ port: number; secure: boolean }> = [
+      { port: smtp.port, secure: smtp.secure },
+    ];
+    if (smtp.port === 465) {
+      attempts.push({ port: 587, secure: false });
+    } else if (smtp.port === 587) {
+      attempts.push({ port: 465, secure: true });
+    }
+
+    let lastError: unknown = null;
+    for (const attempt of attempts) {
+      try {
+        const transporter = nodemailer.createTransport({
+          host: smtp.host,
+          port: attempt.port,
+          secure: attempt.secure,
+          requireTLS: !attempt.secure && attempt.port === 587,
+          auth: {
+            user: smtp.user,
+            pass: smtp.pass,
+          },
+          connectionTimeout: 12000,
+          greetingTimeout: 12000,
+          socketTimeout: 15000,
+        });
+
+        const info = await transporter.sendMail(mailOptions);
+        return {
+          status: 'sent',
+          messageId: info.messageId,
+          detail: `Delivered via SMTP (${smtp.host}:${attempt.port}) to ${record.recipientEmail}.`,
+        };
+      } catch (err) {
+        lastError = err;
+        const mailErr = err as { code?: string; responseCode?: number };
+        // Do not retry alternate port on authentication failure
+        if (mailErr?.code === 'EAUTH' || mailErr?.responseCode === 535) {
+          break;
+        }
+      }
+    }
+
+    const errObj = lastError as { code?: string; responseCode?: number; message?: string };
+    console.warn(
+      'Feedback SMTP delivery failed; returning ticket for mailto fallback:',
+      errObj?.code || errObj?.responseCode || errObj?.message || 'unknown error'
+    );
+    return {
+      status: 'failed',
+      detail:
+        errObj?.code === 'EAUTH' || errObj?.responseCode === 535
+          ? 'SMTP authentication failed on the server. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.'
+          : 'Could not reach the SMTP mail server right now. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.',
+    };
+  };
+
+  const feedbackRateLimits = new Map<string, number[]>();
+  const feedbackSubmissions: FeedbackSubmissionRecord[] = [];
+
+  app.post('/api/feedback', async (req: Request, res: Response) => {
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+    const now = Date.now();
+    const windowMs = 15 * 60 * 1000;
+    const recent = (feedbackRateLimits.get(clientIp) ?? []).filter((ts) => now - ts < windowMs);
+    if (recent.length >= 5) {
+      res.status(429).json({
+        error: 'Too many feedback submissions from this device. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+    recent.push(now);
+    if (feedbackRateLimits.size > 500) {
+      feedbackRateLimits.clear();
+    }
+    feedbackRateLimits.set(clientIp, recent);
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+
+    // Silent honeypot drop for automated bots
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      const dummyId = `AURANAV-MSG-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+      res.status(201).json({
+        ok: true,
+        delivered: false,
+        ticketId: dummyId,
+        recipientEmail: ADMIN_AUDIT_EMAIL,
+        createdAt: new Date().toISOString(),
+        verifiedByServer: false,
+        emailDelivery: {
+          status: 'smtp-not-configured',
+          detail: 'Submission recorded.',
+        },
+      });
+      return;
+    }
+
+    const rawCategory = typeof body.category === 'string' ? body.category.trim() : '';
+    const categoryLabel = FEEDBACK_CATEGORIES[rawCategory];
+    if (!categoryLabel) {
+      res.status(400).json({ error: 'Invalid feedback category.' });
+      return;
+    }
+
+    const rawSenderName =
+      typeof body.senderName === 'string'
+        ? body.senderName
+        : typeof body.name === 'string'
+          ? body.name
+          : '';
+    const rawSenderEmail =
+      typeof body.senderEmail === 'string'
+        ? body.senderEmail
+        : typeof body.email === 'string'
+          ? body.email
+          : '';
+
+    const cleanSenderName = stripHeaderBreaks(rawSenderName).slice(0, 120);
+    const cleanSenderEmail = stripHeaderBreaks(rawSenderEmail).slice(0, 200);
+    const cleanAffiliation =
+      typeof body.senderAffiliation === 'string'
+        ? stripHeaderBreaks(body.senderAffiliation).slice(0, 140)
+        : '';
+    const cleanRecipientName =
+      typeof body.recipientName === 'string' && body.recipientName.trim().length > 0
+        ? stripHeaderBreaks(body.recipientName).slice(0, 120)
+        : 'AuraNav Support & Ooto Team';
+    const cleanSubject =
+      typeof body.subject === 'string' ? stripHeaderBreaks(body.subject).slice(0, 160) : '';
+    const cleanMessage =
+      typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
+    const cleanDiagnostics =
+      typeof body.diagnostics === 'string' ? body.diagnostics.trim().slice(0, 600) : '';
+
+    if (cleanSenderName.length < 2) {
+      res.status(400).json({ error: 'Please enter your name (at least 2 characters).' });
+      return;
+    }
+    if (!cleanSenderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanSenderEmail)) {
+      res.status(400).json({ error: 'Please enter a valid reply email address.' });
+      return;
+    }
+    if (cleanSubject.length < 3) {
+      res.status(400).json({ error: 'Subject must be at least 3 characters.' });
+      return;
+    }
+    if (cleanMessage.length < 10) {
+      res.status(400).json({ error: 'Message must be at least 10 characters.' });
+      return;
+    }
+
+    const record: FeedbackSubmissionRecord = {
+      ticketId: `AURANAV-MSG-${crypto.randomBytes(6).toString('hex').toUpperCase()}`,
+      category: rawCategory,
+      categoryLabel,
+      senderName: cleanSenderName,
+      senderEmail: cleanSenderEmail,
+      senderAffiliation: cleanAffiliation,
+      recipientName: cleanRecipientName,
+      recipientEmail: ADMIN_AUDIT_EMAIL,
+      subject: cleanSubject,
+      message: cleanMessage,
+      diagnostics: cleanDiagnostics,
+      createdAt: new Date().toISOString(),
+    };
+
+    feedbackSubmissions.unshift(record);
+    if (feedbackSubmissions.length > 200) {
+      feedbackSubmissions.length = 200;
+    }
+
+    const emailDelivery = await dispatchFeedbackEmail(record);
+    res.status(201).json({
+      ok: true,
+      delivered: emailDelivery.status === 'sent',
+      ...record,
+      verifiedByServer: true,
+      emailDelivery,
+    });
   });
 
   app.use((err: Error & { status?: number }, _req: Request, res: Response, next: NextFunction) => {

@@ -28,7 +28,7 @@ const allDeps = {
   ...(rootPkg.devDependencies || {}),
 };
 
-const serverRuntimeDeps = ['express', 'dotenv', '@google/genai'];
+const serverRuntimeDeps = ['express', 'dotenv', '@google/genai', 'nodemailer'];
 const minimalDependencies = {};
 for (const dep of serverRuntimeDeps) {
   if (!allDeps[dep]) {
@@ -44,8 +44,17 @@ fs.mkdirSync(path.join(deployDir, 'dist-server'), { recursive: true });
 
 // Copy compiled frontend, server bundle, and cPanel startup file
 fs.cpSync(distDir, path.join(deployDir, 'dist'), { recursive: true });
-// Exclude any local chat attachment artifacts from public deployment
-fs.rmSync(path.join(deployDir, 'dist', 'assets', 'aistudio'), { recursive: true, force: true });
+// Keep bundled app logo/image assets in assets/aistudio while excluding non-image reference files
+const aistudioAssetsDir = path.join(deployDir, 'dist', 'assets', 'aistudio');
+if (fs.existsSync(aistudioAssetsDir)) {
+  const allowedImageExts = new Set(['.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico']);
+  for (const entry of fs.readdirSync(aistudioAssetsDir, { withFileTypes: true })) {
+    const ext = path.extname(entry.name).toLowerCase();
+    if (!entry.isFile() || !allowedImageExts.has(ext)) {
+      fs.rmSync(path.join(aistudioAssetsDir, entry.name), { recursive: true, force: true });
+    }
+  }
+}
 fs.copyFileSync(distServerFile, path.join(deployDir, 'dist-server', 'server.mjs'));
 fs.copyFileSync(appCjsFile, path.join(deployDir, 'app.cjs'));
 
@@ -72,6 +81,14 @@ const serverEnvExample = [
   'NODE_ENV=production',
   'PORT=3000',
   'GEMINI_API_KEY=your_gemini_api_key_here',
+  '# Optional SMTP email delivery for the in-app Feedback & Request form (defaults recipient to ootoout@gmail.com)',
+  'ADMIN_AUDIT_EMAIL=ootoout@gmail.com',
+  'SMTP_HOST=smtp.gmail.com',
+  'SMTP_PORT=465',
+  'SMTP_SECURE=true',
+  'SMTP_USER=ootoout@gmail.com',
+  'SMTP_PASS=your_16_char_google_app_password_here',
+  'SMTP_FROM="AuraNav by Ooto" <ootoout@gmail.com>',
   '# Note: VITE_GOOGLE_MAPS_API_KEY is embedded into dist/ when you run `npm run build:cpanel` locally.',
   '',
 ].join('\n');

@@ -4,11 +4,13 @@ import { GpsSourceMode, Language, OperationMode, UserRole } from '../types';
 
 interface OnboardingModalProps {
   onClose: () => void;
+  onOpenLegal?: (tab: 'privacy' | 'terms') => void;
 }
 
 const CREW_DEFAULTS_KEY = 'auranav_citizen_science_crew_defaults';
+const OOTO_LOGO_SRC = '/assets/aistudio/Ooto_Wavelt_Logo-removebg-youtube_b7c44a62.png';
 
-const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose }) => {
+const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal }) => {
   const nav = useContext(NavigationContext);
   if (!nav) return null;
 
@@ -69,9 +71,16 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose }) => {
       >
         <div className="px-5 py-4 bg-gray-950 border-b border-gray-800 flex items-start justify-between gap-3">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-widest text-cyan-400">
-              AuraNav · Baja California Sur
-            </p>
+            <div className="flex items-center gap-2.5 mb-1.5">
+              <img
+                src={OOTO_LOGO_SRC}
+                alt="Ooto Logo"
+                className="h-6 w-auto object-contain brightness-0 invert"
+              />
+              <span className="text-[11px] font-mono uppercase tracking-widest text-cyan-400 border-l border-gray-800 pl-2.5">
+                AuraNav · Baja California Sur
+              </span>
+            </div>
             <h2 className="text-lg font-bold text-white mt-0.5">
               {isEs ? 'Configuración Rápida de Expedición' : 'Quick Field Expedition Setup'}
             </h2>
@@ -238,7 +247,27 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose }) => {
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-gray-950 border-t border-gray-800 flex justify-end">
+        <div className="px-5 py-3.5 bg-gray-950 border-t border-gray-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 text-[11px] text-gray-400">
+            {onOpenLegal && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('privacy')}
+                  className="hover:text-cyan-300 underline"
+                >
+                  {isEs ? 'Privacidad' : 'Privacy'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenLegal('terms')}
+                  className="hover:text-cyan-300 underline"
+                >
+                  {isEs ? 'Términos' : 'Terms'}
+                </button>
+              </>
+            )}
+          </div>
           <button
             type="submit"
             className="px-5 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs sm:text-sm font-bold text-white"

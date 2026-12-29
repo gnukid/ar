@@ -30,7 +30,19 @@ import SafetyBrmPanel from './components/SafetyBrmPanel';
 import QuickSightingModal from './components/QuickSightingModal';
 import OnboardingModal from './components/OnboardingModal';
 import PWAInstallButton from './components/PWAInstallButton';
+import LegalModal, { LegalTab } from './components/LegalModal';
+import FeedbackModal from './components/FeedbackModal';
 import { getDynamicNavAdvice } from './services/geminiService';
+
+const OOTO_LOGO_SRC = '/assets/aistudio/Ooto_Wavelt_Logo-removebg-youtube_b7c44a62.png';
+
+function detectStandaloneLegalRoute(): LegalTab | null {
+  if (typeof window === 'undefined') return null;
+  const p = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  if (p === '/privacy' || p === '/privacy-policy') return 'privacy';
+  if (p === '/terms' || p === '/terms-of-service') return 'terms';
+  return null;
+}
 import {
   clearPersistedNavLogs,
   deleteLocalObservation,
@@ -125,14 +137,28 @@ const App: React.FC = () => {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNavLogOpen, setIsNavLogOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<LegalTab | null>(null);
+  const [standaloneLegalTab, setStandaloneLegalTab] = useState<LegalTab | null>(() =>
+    detectStandaloneLegalRoute()
+  );
   const [quickSightingCoord, setQuickSightingCoord] = useState<QuickSightingDraftCoord | null>(null);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    if (detectStandaloneLegalRoute()) return false;
     try {
       return localStorage.getItem(ONBOARDING_KEY) !== '1';
     } catch {
       return false;
     }
   });
+
+  useEffect(() => {
+    const onPopState = () => {
+      setStandaloneLegalTab(detectStandaloneLegalRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const [visualOptions, setVisualOptions] = useState<VisualOptions>({
     showMaps: true,
@@ -549,12 +575,20 @@ const App: React.FC = () => {
     setIsAlertsPanelOpen(false);
     setIsNavLogOpen(false);
     setIsSettingsOpen(false);
+    setIsFeedbackOpen(false);
+    setLegalModalTab(null);
     setMobConfirmOpen(false);
     setAnchorModalOpen(false);
   };
 
   const hasOpenOverlay =
-    isAlertsPanelOpen || isNavLogOpen || isSettingsOpen || mobConfirmOpen || anchorModalOpen;
+    isAlertsPanelOpen ||
+    isNavLogOpen ||
+    isSettingsOpen ||
+    isFeedbackOpen ||
+    legalModalTab !== null ||
+    mobConfirmOpen ||
+    anchorModalOpen;
 
   const toggleView = (view: 'dashboard' | 'route' | 'science' | 'safety') => {
     if (hasOpenOverlay) {
@@ -569,18 +603,27 @@ const App: React.FC = () => {
     setActiveView((prev) => (prev === view ? 'dashboard' : view));
   };
 
-  const toggleOverlayPanel = (panel: 'alerts' | 'navlog' | 'settings') => {
+  const toggleOverlayPanel = (panel: 'alerts' | 'navlog' | 'settings' | 'feedback' | 'legal') => {
     const isCurrentlyOpen =
       (panel === 'alerts' && isAlertsPanelOpen) ||
       (panel === 'navlog' && isNavLogOpen) ||
-      (panel === 'settings' && isSettingsOpen);
+      (panel === 'settings' && isSettingsOpen) ||
+      (panel === 'feedback' && isFeedbackOpen) ||
+      (panel === 'legal' && legalModalTab !== null);
 
     closeAllOverlays();
     if (!isCurrentlyOpen) {
       if (panel === 'alerts') setIsAlertsPanelOpen(true);
       if (panel === 'navlog') setIsNavLogOpen(true);
       if (panel === 'settings') setIsSettingsOpen(true);
+      if (panel === 'feedback') setIsFeedbackOpen(true);
+      if (panel === 'legal') setLegalModalTab('privacy');
     }
+  };
+
+  const openLegalTab = (tab: LegalTab) => {
+    closeAllOverlays();
+    setLegalModalTab(tab);
   };
 
   // --- SAFETY FEATURE HANDLERS (CUSTOM IN-APP MODALS, NO window.confirm / prompt) ---
@@ -712,6 +755,26 @@ const App: React.FC = () => {
     openOnboarding: () => setShowOnboarding(true),
   };
 
+  if (standaloneLegalTab) {
+    return (
+      <NavigationContext.Provider value={navContextValue}>
+        <LegalModal
+          initialTab={standaloneLegalTab}
+          language={language}
+          standalone
+          onClose={() => {
+            setStandaloneLegalTab(null);
+            try {
+              window.history.pushState({}, '', '/');
+            } catch {
+              // ignore history API errors
+            }
+          }}
+        />
+      </NavigationContext.Provider>
+    );
+  }
+
   return (
     <NavigationContext.Provider value={navContextValue}>
       <div className="h-screen w-screen flex flex-col bg-gray-950 text-gray-100 antialiased overflow-hidden">
@@ -733,13 +796,22 @@ const App: React.FC = () => {
         {/* Top Compact Expedition Control Ribbon */}
         <header className="h-12 bg-gray-950 border-b border-gray-800 px-3 flex items-center justify-between gap-2 shrink-0 z-[60]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-md bg-cyan-600/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 font-bold text-xs shrink-0">
-              AN
-            </div>
-            <div className="hidden sm:block truncate">
-              <span className="text-sm font-bold text-white tracking-tight">AuraNav</span>
-              <span className="text-xs text-gray-400 ml-1.5">Baja California Sur</span>
-            </div>
+            <button
+              type="button"
+              onClick={() => toggleView('dashboard')}
+              className="flex items-center gap-2 shrink-0 focus:outline-none group"
+              title="AuraNav by Ooto"
+            >
+              <img
+                src={OOTO_LOGO_SRC}
+                alt="Ooto"
+                className="h-6 w-auto object-contain brightness-0 invert opacity-95 group-hover:opacity-100 transition-opacity"
+              />
+              <div className="hidden sm:flex items-baseline gap-1.5 border-l border-gray-800 pl-2">
+                <span className="text-sm font-bold text-white tracking-tight">AuraNav</span>
+                <span className="text-xs text-gray-400">Baja California Sur</span>
+              </div>
+            </button>
 
             {/* Marine / Land Switcher */}
             <div className="flex bg-gray-900 border border-gray-800 rounded-lg p-0.5 text-xs ml-1">
@@ -942,6 +1014,34 @@ const App: React.FC = () => {
               >
                 <i className="fas fa-cog"></i>
               </button>
+
+              <button
+                type="button"
+                onClick={() => toggleOverlayPanel('feedback')}
+                aria-pressed={isFeedbackOpen}
+                className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
+                  isFeedbackOpen
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                }`}
+                title={language === 'es' ? 'Enviar Comentarios / Reportar Error' : 'Feedback & Report Issue'}
+              >
+                <i className="fas fa-comment-dots"></i>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleOverlayPanel('legal')}
+                aria-pressed={legalModalTab !== null}
+                className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
+                  legalModalTab !== null
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                }`}
+                title={language === 'es' ? 'Términos y Privacidad' : 'Terms & Privacy'}
+              >
+                <i className="fas fa-file-contract"></i>
+              </button>
             </div>
           </aside>
 
@@ -961,15 +1061,43 @@ const App: React.FC = () => {
             onClose={() => setIsAlertsPanelOpen(false)}
           />
         )}
-        {isSettingsOpen && <SettingsPanel onClose={() => setIsSettingsOpen(false)} />}
+        {isSettingsOpen && (
+          <SettingsPanel
+            onClose={() => setIsSettingsOpen(false)}
+            onOpenLegal={openLegalTab}
+            onOpenFeedback={() => toggleOverlayPanel('feedback')}
+          />
+        )}
         {isNavLogOpen && <NavLogPanel onClose={() => setIsNavLogOpen(false)} />}
+        {isFeedbackOpen && (
+          <FeedbackModal
+            onClose={() => setIsFeedbackOpen(false)}
+            onOpenLegal={openLegalTab}
+          />
+        )}
+        {legalModalTab && (
+          <LegalModal
+            initialTab={legalModalTab}
+            language={language}
+            onClose={() => setLegalModalTab(null)}
+            onOpenFeedback={() => toggleOverlayPanel('feedback')}
+          />
+        )}
         {quickSightingCoord && (
           <QuickSightingModal
             coord={quickSightingCoord}
             onClose={() => setQuickSightingCoord(null)}
           />
         )}
-        {showOnboarding && <OnboardingModal onClose={closeOnboarding} />}
+        {showOnboarding && (
+          <OnboardingModal
+            onClose={closeOnboarding}
+            onOpenLegal={(tab) => {
+              closeOnboarding();
+              openLegalTab(tab);
+            }}
+          />
+        )}
 
         {/* Custom MOB Confirmation Modal */}
         {mobConfirmOpen && (
