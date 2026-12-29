@@ -34,7 +34,7 @@ const LegalModal: React.FC<LegalModalProps> = ({
       className={
         standalone
           ? 'w-full max-w-4xl mx-auto bg-gray-900 border border-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col my-6'
-          : 'bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-3xl max-h-[84vh] overflow-hidden flex flex-col'
+          : 'bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-3xl max-h-full overflow-hidden flex flex-col'
       }
     >
       {/* Header with Ooto Logo */}
@@ -328,7 +328,7 @@ const LegalModal: React.FC<LegalModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 pl-14 sm:pl-16 pt-12 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       {content}
     </div>

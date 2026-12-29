@@ -777,25 +777,25 @@ const App: React.FC = () => {
 
   return (
     <NavigationContext.Provider value={navContextValue}>
-      <div className="h-screen w-screen flex flex-col bg-gray-950 text-gray-100 antialiased overflow-hidden">
+      <div className="h-[100dvh] w-full flex flex-col bg-gray-950 text-gray-100 antialiased overflow-hidden">
         {/* Quota Banner */}
         {gmpQuotaExceeded && (
-          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs text-center shrink-0">
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-3 py-1.5 text-xs text-center shrink-0">
             Google Maps Platform quota reached. Switch off &ldquo;Maps On&rdquo; to continue with the offline chart view.
           </div>
         )}
 
         {/* Offline Field Banner */}
         {!isOnline && (
-          <div className="bg-amber-950/90 border-b border-amber-600/50 text-amber-200 px-4 py-1.5 text-xs text-center shrink-0 flex items-center justify-center gap-2">
+          <div className="bg-amber-950/90 border-b border-amber-600/50 text-amber-200 px-3 py-1.5 text-[11px] sm:text-xs text-center shrink-0 flex items-center justify-center gap-2">
             <i className="fas fa-wifi-slash text-amber-400"></i>
-            <span>{t(language, 'offlineBanner')}</span>
+            <span className="truncate">{t(language, 'offlineBanner')}</span>
           </div>
         )}
 
         {/* Top Compact Expedition Control Ribbon */}
-        <header className="h-12 bg-gray-950 border-b border-gray-800 px-3 flex items-center justify-between gap-2 shrink-0 z-[60]">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="h-12 bg-gray-950 border-b border-gray-800 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 z-[60]">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => toggleView('dashboard')}
@@ -805,7 +805,7 @@ const App: React.FC = () => {
               <img
                 src={OOTO_LOGO_SRC}
                 alt="Ooto"
-                className="h-6 w-auto object-contain brightness-0 invert opacity-95 group-hover:opacity-100 transition-opacity"
+                className="h-5 sm:h-6 w-auto object-contain brightness-0 invert opacity-95 group-hover:opacity-100 transition-opacity"
               />
               <div className="hidden sm:flex items-baseline gap-1.5 border-l border-gray-800 pl-2">
                 <span className="text-sm font-bold text-white tracking-tight">AuraNav</span>
@@ -814,11 +814,11 @@ const App: React.FC = () => {
             </button>
 
             {/* Marine / Land Switcher */}
-            <div className="flex bg-gray-900 border border-gray-800 rounded-lg p-0.5 text-xs ml-1">
+            <div className="flex bg-gray-900 border border-gray-800 rounded-lg p-0.5 text-[11px] sm:text-xs">
               <button
                 type="button"
                 onClick={() => setOperationMode('marine')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
+                className={`px-2 sm:px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
                   operationMode === 'marine'
                     ? 'bg-cyan-600 text-white'
                     : 'text-gray-400 hover:text-white'
@@ -830,7 +830,7 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setOperationMode('land')}
-                className={`px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
+                className={`px-2 sm:px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
                   operationMode === 'land'
                     ? 'bg-amber-600 text-white'
                     : 'text-gray-400 hover:text-white'
@@ -842,7 +842,7 @@ const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Role Selector */}
             <select
               value={userRole}
@@ -871,7 +871,7 @@ const App: React.FC = () => {
 
         {/* Main Shell: Left Rail + Active View */}
         <div className="flex-grow flex min-h-0">
-          <aside className="w-14 sm:w-16 bg-gray-950 border-r border-gray-800 flex flex-col items-center py-3 gap-2 z-[60] shrink-0">
+          <aside className="w-14 sm:w-16 bg-gray-950 border-r border-gray-800 flex flex-col items-center py-2 sm:py-3 gap-1.5 sm:gap-2 z-[60] shrink-0 overflow-y-auto overflow-x-hidden">
             <nav className="flex flex-col gap-1.5">
               <button
                 type="button"
@@ -1103,13 +1103,13 @@ const App: React.FC = () => {
         {mobConfirmOpen && (
           <div
             onClick={() => setMobConfirmOpen(false)}
-            className="fixed inset-0 pl-14 sm:pl-16 pt-12 z-50 bg-black/75 flex items-center justify-center p-4"
+            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="max-w-sm w-full bg-gray-900 border border-red-500/60 rounded-xl shadow-2xl p-5 space-y-4"
+              className="max-w-sm w-full max-h-full overflow-y-auto bg-gray-900 border border-red-500/60 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
             >
-              <h3 className="text-base font-bold text-red-400 flex items-center gap-2">
+              <h3 className="text-sm sm:text-base font-bold text-red-400 flex items-center gap-2">
                 <i className="fas fa-life-ring"></i>
                 {language === 'es' ? '¿Activar Hombre al Agua (MOB)?' : 'Activate Man Overboard (MOB)?'}
               </h3>
@@ -1142,12 +1142,12 @@ const App: React.FC = () => {
         {anchorModalOpen && (
           <div
             onClick={() => setAnchorModalOpen(false)}
-            className="fixed inset-0 pl-14 sm:pl-16 pt-12 z-50 bg-black/75 flex items-center justify-center p-4"
+            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
           >
             <form
               onClick={(e) => e.stopPropagation()}
               onSubmit={confirmAnchorWatch}
-              className="max-w-sm w-full bg-gray-900 border border-cyan-500/50 rounded-xl shadow-2xl p-5 space-y-4"
+              className="max-w-sm w-full max-h-full overflow-y-auto bg-gray-900 border border-cyan-500/50 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
             >
               <h3 className="text-base font-bold text-cyan-300 flex items-center gap-2">
                 <i className="fas fa-anchor"></i>

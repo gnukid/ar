@@ -278,11 +278,11 @@ const OfflineMapsModal: React.FC<OfflineMapsModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 pl-14 sm:pl-16 pt-12 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-2xl max-h-[86vh] overflow-hidden flex flex-col"
+        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-2xl max-h-full overflow-hidden flex flex-col"
       >
         {/* Header */}
         <header className="px-5 py-4 bg-gray-950 border-b border-gray-800 flex items-center justify-between gap-3 shrink-0">
@@ -454,7 +454,7 @@ const OfflineMapsModal: React.FC<OfflineMapsModalProps> = ({
                     value={customRegionName}
                     onChange={(e) => setCustomRegionName(e.target.value)}
                     placeholder={isEs ? 'Nombre opcional (ej. Bahía Concepción)' : 'Optional region name (e.g. Bahía Concepción)'}
-                    className="flex-1 min-w-[180px] bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                    className="flex-1 min-w-0 w-full sm:w-auto bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
                   />
                   <label className="flex items-center gap-1.5 text-[11px] text-gray-300 cursor-pointer px-2">
                     <input
@@ -496,7 +496,7 @@ const OfflineMapsModal: React.FC<OfflineMapsModalProps> = ({
                         key={preset.id}
                         className="p-3 rounded-xl bg-gray-950 border border-gray-800 flex flex-wrap items-center justify-between gap-3"
                       >
-                        <div className="min-w-[200px] flex-1">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-white">
                               {isEs ? preset.nameEs : preset.nameEn}
@@ -757,7 +757,7 @@ const OfflineMapsModal: React.FC<OfflineMapsModalProps> = ({
                       key={ov.id}
                       className="p-3 rounded-xl bg-gray-950 border border-gray-800 flex flex-wrap items-center justify-between gap-3"
                     >
-                      <div className="min-w-[180px] flex-1">
+                      <div className="min-w-0 flex-1">
                         <p className="font-bold text-white">{ov.name}</p>
                         <p className="text-[10px] text-gray-400 font-mono">
                           {formatBytes(ov.sizeBytes)} · N {ov.bounds.north.toFixed(3)} / S{' '}

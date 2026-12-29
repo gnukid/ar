@@ -29,13 +29,13 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 pl-14 sm:pl-16 pt-12 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-5xl flex flex-col h-[82vh]"
+        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-5xl flex flex-col max-h-full h-full sm:h-[82vh] overflow-hidden"
       >
-        <header className="flex flex-wrap justify-between items-center gap-2 p-4 border-b border-gray-800">
+        <header className="flex flex-wrap justify-between items-center gap-2 p-3 sm:p-4 border-b border-gray-800 shrink-0">
           <div>
             <h2 className="text-lg font-bold text-cyan-300">
               <i className="fas fa-book-open mr-2"></i>
@@ -113,21 +113,21 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
                 ? 'Agregar nota manual de bitácora (ej. cambio de guardia, entrada a ANP, revisión de equipo)...'
                 : 'Add timestamped manual log entry (e.g., watch change, park check-in, weather shift)...'
             }
-            className="flex-1 min-w-[220px] bg-gray-900 border border-gray-700 rounded-md px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+            className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-md px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
           />
           <button
             type="submit"
             disabled={!noteInput.trim()}
-            className="px-4 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white disabled:opacity-40"
+            className="px-3.5 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white disabled:opacity-40 shrink-0"
           >
             <i className="fas fa-plus mr-1.5"></i>
             {isEs ? 'Registrar Nota' : 'Log Entry'}
           </button>
         </form>
 
-        <div className="p-4 flex-grow overflow-y-auto">
+        <div className="p-3 sm:p-4 flex-1 min-h-0 overflow-auto">
           {navLog.length > 0 ? (
-            <table className="w-full text-xs text-left text-gray-300">
+            <table className="w-full min-w-[540px] text-xs text-left text-gray-300">
               <thead className="text-[11px] text-cyan-300 uppercase bg-gray-950 sticky top-0">
                 <tr>
                   <th className="px-3 py-2">Time</th>

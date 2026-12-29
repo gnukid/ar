@@ -64,24 +64,24 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
       <form
         onSubmit={handleFinish}
-        className="max-w-lg w-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden"
+        className="max-w-lg w-full max-h-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden flex flex-col"
       >
-        <div className="px-5 py-4 bg-gray-950 border-b border-gray-800 flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2.5 mb-1.5">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-gray-950 border-b border-gray-800 flex items-start justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <img
                 src={OOTO_LOGO_SRC}
                 alt="Ooto Logo"
-                className="h-6 w-auto object-contain brightness-0 invert"
+                className="h-5 sm:h-6 w-auto object-contain brightness-0 invert"
               />
-              <span className="text-[11px] font-mono uppercase tracking-widest text-cyan-400 border-l border-gray-800 pl-2.5">
+              <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-cyan-400 border-l border-gray-800 pl-2">
                 AuraNav · Baja California Sur
               </span>
             </div>
-            <h2 className="text-lg font-bold text-white mt-0.5">
+            <h2 className="text-base sm:text-lg font-bold text-white mt-0.5">
               {isEs ? 'Configuración Rápida de Expedición' : 'Quick Field Expedition Setup'}
             </h2>
             <p className="text-xs text-gray-400 mt-1">
@@ -99,7 +99,7 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
           </button>
         </div>
 
-        <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4 flex-1 min-h-0 overflow-y-auto">
           {/* Language */}
           <div>
             <label className="block text-xs font-semibold text-gray-300 mb-1.5">
@@ -128,7 +128,7 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
             <label className="block text-xs font-semibold text-gray-300 mb-1.5">
               {isEs ? 'Modo de Operación' : 'Operation Mode'}
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {(
                 [
                   ['marine', 'fa-ship', isEs ? 'Marino (Embarcación)' : 'Marine Vessel', isEs ? 'Nudos, MN, Profundidad, AIS' : 'Knots, NM, Depth, AIS'],
@@ -213,7 +213,7 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
           </div>
 
           {/* Optional Crew Defaults */}
-          <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <div>
               <label className="block text-[11px] font-semibold text-gray-400 mb-1">
                 {isEs ? 'Tu Nombre (Opcional)' : 'Observer Name (Optional)'}

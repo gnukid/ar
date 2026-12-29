@@ -230,9 +230,9 @@ const RoutePlanner: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-5 h-full flex flex-col bg-gray-900 text-gray-200 overflow-hidden gap-4">
+    <div className="p-3 sm:p-5 h-full flex flex-col bg-gray-900 text-gray-200 overflow-y-auto lg:overflow-hidden gap-3 sm:gap-4">
       {/* Header & Section Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 border-b border-gray-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0 border-b border-gray-800 pb-3">
         <div>
           <h2 className="text-lg font-bold text-white">
             {isEs ? 'Rutas, Combustible, Transectos y Tracks' : 'Routes, Fuel Range, Transects & Tracks'}

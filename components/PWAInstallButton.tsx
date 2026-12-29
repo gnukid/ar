@@ -50,10 +50,16 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-            <div className="w-full max-w-sm rounded-xl bg-slate-900 border border-slate-700 p-6 shadow-2xl text-slate-100">
-              <h3 className="text-lg font-semibold text-white">Install AuraNav on iPhone / iPad</h3>
-              <ol className="mt-3 space-y-2 text-sm text-slate-300 list-decimal list-inside">
+          <div
+            onClick={() => setShowIOSGuide(false)}
+            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 sm:p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm max-h-full overflow-y-auto rounded-xl bg-slate-900 border border-slate-700 p-5 shadow-2xl text-slate-100"
+            >
+              <h3 className="text-base sm:text-lg font-semibold text-white">Install AuraNav on iPhone / iPad</h3>
+              <ol className="mt-3 space-y-2 text-xs sm:text-sm text-slate-300 list-decimal list-inside">
                 <li>Tap the <strong>Share</strong> button in the Safari toolbar.</li>
                 <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
                 <li>Tap <strong>Add</strong> for full-screen offline field use.</li>

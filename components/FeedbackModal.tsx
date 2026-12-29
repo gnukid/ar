@@ -379,11 +379,11 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 pl-14 sm:pl-16 pt-12 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-xl max-h-[86vh] overflow-hidden flex flex-col"
+        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-xl max-h-full overflow-hidden flex flex-col"
       >
         {/* Header */}
         <header className="px-5 py-4 bg-gray-950 border-b border-gray-800 flex items-center justify-between gap-3 shrink-0">
@@ -488,7 +488,7 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                 {!isSent && (
                   <a
                     href={buildAdminMailto(receipt)}
-                    className="flex-1 min-w-[180px] text-center px-4 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white shadow-md transition-colors"
+                    className="flex-1 min-w-0 text-center px-3.5 py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white shadow-md transition-colors"
                   >
                     <i className="fas fa-paper-plane mr-1.5"></i>
                     {isEs ? 'Abrir App de Correo' : 'Open Email App'}

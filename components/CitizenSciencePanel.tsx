@@ -1127,9 +1127,9 @@ const CitizenSciencePanel: React.FC = () => {
   const canWriteToCloud = Boolean(isOnline && !needsAuth && token && activeSpreadsheet && activeSheetTab);
 
   return (
-    <div className="h-full w-full flex flex-col bg-gray-900 text-gray-200 overflow-hidden">
+    <div className="h-full w-full flex flex-col bg-gray-900 text-gray-200 overflow-y-auto lg:overflow-hidden">
       {/* Header */}
-      <header className="px-4 sm:px-5 py-3 bg-gray-900/95 border-b border-gray-800 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <header className="px-3 sm:px-5 py-3 bg-gray-900/95 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-cyan-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
             <i className="fas fa-binoculars"></i>
@@ -1205,7 +1205,7 @@ const CitizenSciencePanel: React.FC = () => {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+              <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto">
                 <label className="text-xs font-semibold text-gray-400 whitespace-nowrap">
                   <i className="fas fa-table text-emerald-400 mr-1"></i>Sheet:
                 </label>
@@ -1240,7 +1240,7 @@ const CitizenSciencePanel: React.FC = () => {
                 </select>
               </div>
 
-              <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+              <div className="flex items-center gap-1.5 flex-1 min-w-0 w-full sm:w-auto">
                 <input
                   type="text"
                   value={sheetInput}
@@ -1280,7 +1280,7 @@ const CitizenSciencePanel: React.FC = () => {
                   value={newSheetTitle}
                   onChange={(e) => setNewSheetTitle(e.target.value)}
                   placeholder="New spreadsheet title"
-                  className="flex-1 min-w-[200px] bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
                 />
                 <button
                   type="button"
@@ -1935,7 +1935,7 @@ const CitizenSciencePanel: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 min-w-[160px] py-2.5 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs sm:text-sm font-bold text-white transition-colors disabled:opacity-50"
+                  className="flex-1 min-w-0 py-2.5 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs sm:text-sm font-bold text-white transition-colors disabled:opacity-50"
                 >
                   <i className="fas fa-cloud-upload-alt mr-1.5"></i>
                   {editingRowNumber
@@ -2035,7 +2035,7 @@ const CitizenSciencePanel: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={isEs ? 'Buscar especie, hábitat, observador...' : 'Search species, habitat, observer...'}
-              className="flex-1 min-w-[180px] bg-gray-950 border border-gray-700 rounded-md px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+              className="flex-1 min-w-0 bg-gray-950 border border-gray-700 rounded-md px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
             />
             <select
               value={filterCategory}
@@ -2174,8 +2174,14 @@ const CitizenSciencePanel: React.FC = () => {
 
       {/* Explicit Confirmation Modal for Google Sheets/Drive & Deletes */}
       {confirmDialog && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-5 space-y-4">
+        <div
+          onClick={() => !isSubmitting && setConfirmDialog(null)}
+          className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-md w-full max-h-full overflow-y-auto bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
+          >
             <div>
               <h3 className="text-base font-bold text-white">{confirmDialog.title}</h3>
               <p className="text-xs text-gray-300 mt-1">{confirmDialog.description}</p>

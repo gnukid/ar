@@ -158,42 +158,50 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-      <div className="max-w-lg w-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden">
-        <div className="px-4 py-3 bg-gray-950 border-b border-gray-800 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <i className="fas fa-binoculars text-cyan-400"></i>
-              {isEs ? 'Marcador Rápido de Avistamiento' : 'Quick-Mark Field Sighting'}
+    <div
+      onClick={onClose}
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg max-h-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden flex flex-col"
+      >
+        <div className="px-3.5 sm:px-4 py-3 bg-gray-950 border-b border-gray-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-2 truncate">
+              <i className="fas fa-binoculars text-cyan-400 shrink-0"></i>
+              <span className="truncate">
+                {isEs ? 'Marcador Rápido de Avistamiento' : 'Quick-Mark Field Sighting'}
+              </span>
             </h3>
-            <p className="text-[11px] font-mono text-cyan-300 mt-0.5">
-              WGS-84: {coord.lat.toFixed(6)}, {coord.lon.toFixed(6)}
+            <p className="text-[10px] sm:text-[11px] font-mono text-cyan-300 mt-0.5 truncate">
+              WGS-84: {coord.lat.toFixed(5)}, {coord.lon.toFixed(5)}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white text-lg px-2"
+            className="text-gray-400 hover:text-white text-xl leading-none px-1.5 py-0.5 shrink-0"
             aria-label="Close"
           >
             &times;
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="p-4 space-y-3 max-h-[80vh] overflow-y-auto">
+        <form onSubmit={handleSave} className="p-3 sm:p-4 space-y-2.5 sm:space-y-3 flex-1 min-h-0 overflow-y-auto">
           <div className="grid grid-cols-2 gap-1.5">
             {OBSERVATION_CATEGORIES.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => handleCatChange(c.id)}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold text-left flex items-center gap-2 ${
+                className={`px-2 py-1.5 rounded-lg border text-[11px] sm:text-xs font-semibold text-left flex items-center gap-1.5 min-w-0 ${
                   category === c.id
                     ? 'bg-gray-800 border-cyan-400 text-white'
                     : 'bg-gray-950 border-gray-800 text-gray-400'
                 }`}
               >
-                <i className={`fas ${c.icon}`} style={{ color: c.color }}></i>
+                <i className={`fas ${c.icon} shrink-0`} style={{ color: c.color }}></i>
                 <span className="truncate">{isEs ? c.labelEs : c.labelEn}</span>
               </button>
             ))}
@@ -222,7 +230,7 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
           </select>
 
           <div className="grid grid-cols-3 gap-2">
-            <div className="col-span-2">
+            <div className="col-span-2 min-w-0">
               <label className="block text-[11px] font-semibold text-gray-400 mb-1">
                 {isEs ? 'Especie / ID' : 'Species / ID'} *
               </label>
@@ -235,7 +243,7 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
                 className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[11px] font-semibold text-gray-400 mb-1">
                 {isEs ? 'Cant.' : 'Count'}
               </label>
@@ -244,20 +252,20 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
                 min={1}
                 value={count}
                 onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
-                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-white"
+                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2 py-1.5 text-xs font-mono text-white"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="min-w-0">
               <label className="block text-[11px] font-semibold text-gray-400 mb-1">
                 {isFlora ? (isEs ? 'Fenología' : 'Phenology') : isEs ? 'Comportamiento' : 'Behavior'}
               </label>
               <select
                 value={action}
                 onChange={(e) => setAction(e.target.value)}
-                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2 py-1.5 text-xs text-white"
+                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
               >
                 {(isFlora ? FLORA_PHENOLOGY : FAUNA_ACTIONS).map((a) => (
                   <option key={a} value={a}>
@@ -266,7 +274,7 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
                 ))}
               </select>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[11px] font-semibold text-gray-400 mb-1">
                 {isEs ? 'Nombre Científico' : 'Scientific Name'}
               </label>
@@ -288,7 +296,7 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-950 border border-gray-800 rounded-lg p-2.5">
-            <label className="cursor-pointer text-xs text-gray-200 font-medium">
+            <label className="cursor-pointer text-xs text-gray-200 font-medium min-w-0 truncate">
               <i className="fas fa-camera text-cyan-400 mr-1.5"></i>
               {photoFile ? photoFile.name : isEs ? 'Adjuntar foto (opcional)' : 'Attach photo (optional)'}
               <input
@@ -308,7 +316,7 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
                 type="button"
                 onClick={handleAiPhotoId}
                 disabled={isIdentifying}
-                className="px-2.5 py-1 rounded bg-cyan-600/20 border border-cyan-500/40 text-xs font-semibold text-cyan-300"
+                className="px-2.5 py-1 rounded bg-cyan-600/20 border border-cyan-500/40 text-xs font-semibold text-cyan-300 shrink-0"
               >
                 <i className={`fas ${isIdentifying ? 'fa-spinner fa-spin' : 'fa-magic'} mr-1`}></i>
                 {isEs ? 'Sugerir con IA' : 'AI Identify'}
@@ -348,11 +356,11 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
                 onClose();
                 setActiveView('science');
               }}
-              className="text-xs text-cyan-300 hover:underline"
+              className="text-[11px] sm:text-xs text-cyan-300 hover:underline"
             >
-              {isEs ? 'Abrir registro completo →' : 'Open Full Science Log →'}
+              {isEs ? 'Registro completo →' : 'Full Science Log →'}
             </button>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 onClick={onClose}
@@ -363,10 +371,10 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
               <button
                 type="submit"
                 disabled={isSaving}
-                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white"
+                className="px-3.5 sm:px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white"
               >
                 <i className="fas fa-check mr-1.5"></i>
-                {isEs ? 'Guardar en Mapa' : 'Save Sighting'}
+                {isEs ? 'Guardar' : 'Save Sighting'}
               </button>
             </div>
           </div>

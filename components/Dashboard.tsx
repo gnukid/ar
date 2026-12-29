@@ -783,8 +783,8 @@ const Dashboard: React.FC = () => {
         </div>
 
         {/* Top-Left: Compact GPS Fix HUD & Active Protected Area Alert */}
-        <div className="absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[calc(100vw-24px)] sm:max-w-[320px] pointer-events-none">
-          <div className="pointer-events-auto bg-gray-950/85 backdrop-blur-md border border-gray-800 rounded-lg px-3 py-2 text-xs shadow-lg">
+        <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 z-20 flex flex-col gap-2 max-w-[calc(100%-108px)] sm:max-w-[320px] pointer-events-none">
+          <div className="pointer-events-auto bg-gray-950/85 backdrop-blur-md border border-gray-800 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs shadow-lg">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-cyan-300 font-semibold tabular-nums">
                 {ownShip.lat.toFixed(5)}, {ownShip.lon.toFixed(5)}
@@ -959,7 +959,7 @@ const Dashboard: React.FC = () => {
           </div>
 
           {isMapOptionsOpen && (
-            <div className="w-[250px] max-w-[calc(100vw-24px)] max-h-[75vh] overflow-y-auto bg-gray-950/95 backdrop-blur-md border border-gray-700/90 rounded-xl p-3 shadow-2xl text-xs space-y-3">
+            <div className="w-[240px] max-w-[calc(100vw-76px)] max-h-[72dvh] overflow-y-auto bg-gray-950/95 backdrop-blur-md border border-gray-700/90 rounded-xl p-3 shadow-2xl text-xs space-y-3">
               <div className="flex items-center justify-between border-b border-gray-800 pb-2">
                 <span className="font-bold text-gray-100 flex items-center gap-1.5">
                   <i className="fas fa-map text-cyan-400"></i>
@@ -1167,14 +1167,14 @@ const Dashboard: React.FC = () => {
         </div>
 
         {/* Bottom-Left: 1-Tap Quick-Mark Sighting & Track Recording */}
-        <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-2">
+        <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 z-20 flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-[calc(100%-60px)]">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               openQuickSighting({ lat: ownShip.lat, lon: ownShip.lon });
             }}
-            className="px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-bold shadow-xl border border-cyan-400/60 flex items-center gap-2 transition-colors"
+            className="px-2.5 sm:px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs sm:text-sm font-bold shadow-xl border border-cyan-400/60 flex items-center gap-1.5 sm:gap-2 transition-colors"
           >
             <i className="fas fa-binoculars"></i>
             <span>{isEs ? 'Marcar Avistamiento' : 'Mark Sighting'}</span>
@@ -1190,7 +1190,7 @@ const Dashboard: React.FC = () => {
                 startTrackRecording();
               }
             }}
-            className={`px-3 py-2 rounded-lg text-xs font-bold shadow-xl border flex items-center gap-1.5 transition-colors ${
+            className={`px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold shadow-xl border flex items-center gap-1.5 transition-colors ${
               activeTrack
                 ? 'bg-red-600 hover:bg-red-500 border-red-400 text-white'
                 : 'bg-gray-950/85 hover:bg-gray-800 border-gray-700 text-gray-200'
@@ -1199,20 +1199,20 @@ const Dashboard: React.FC = () => {
             <i className={`fas ${activeTrack ? 'fa-stop' : 'fa-circle text-red-400'}`}></i>
             <span>
               {activeTrack
-                ? `${isEs ? 'Detener Track' : 'Stop Track'} (${activeTrack.points.length})`
+                ? `${isEs ? 'Detener' : 'Stop'} (${activeTrack.points.length})`
                 : isEs
-                  ? 'Grabar Track'
+                  ? 'Track'
                   : 'Rec Track'}
             </span>
           </button>
         </div>
 
         {/* Bottom-Right: Recenter & Zoom */}
-        <div className="absolute bottom-3 right-3 z-10 flex flex-col space-y-2">
+        <div className="absolute bottom-2.5 sm:bottom-3 right-2.5 sm:right-3 z-10 flex flex-col space-y-1.5 sm:space-y-2">
           <button
             type="button"
             onClick={() => setIsFollowing((f) => !f)}
-            className={`bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-10 h-10 flex items-center justify-center backdrop-blur-sm shadow-lg transition-colors ${
+            className={`bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg transition-colors ${
               isFollowing ? 'text-cyan-400 border-cyan-500/60' : ''
             }`}
             title={isEs ? 'Centrar en posición' : 'Center on position'}
@@ -1222,7 +1222,7 @@ const Dashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => handleZoom('in')}
-            className="bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-10 h-10 flex items-center justify-center backdrop-blur-sm shadow-lg"
+            className="bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg"
             title="Zoom In"
           >
             <i className="fas fa-plus"></i>
@@ -1230,7 +1230,7 @@ const Dashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => handleZoom('out')}
-            className="bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-10 h-10 flex items-center justify-center backdrop-blur-sm shadow-lg"
+            className="bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg"
             title="Zoom Out"
           >
             <i className="fas fa-minus"></i>
