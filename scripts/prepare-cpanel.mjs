@@ -28,7 +28,7 @@ const allDeps = {
   ...(rootPkg.devDependencies || {}),
 };
 
-const serverRuntimeDeps = ['express', 'dotenv', '@google/genai', 'nodemailer'];
+const serverRuntimeDeps = ['express', 'dotenv', '@google/genai'];
 const minimalDependencies = {};
 for (const dep of serverRuntimeDeps) {
   if (!allDeps[dep]) {
@@ -76,20 +76,18 @@ fs.writeFileSync(
   'utf8'
 );
 
-// Write production .env.example reminder for the VPS
+// Write production .env.example reminder for GoDaddy Node.js Hosting
 const serverEnvExample = [
   'NODE_ENV=production',
   'PORT=3000',
-  'GEMINI_API_KEY=your_gemini_api_key_here',
-  '# Optional SMTP email delivery for the in-app Feedback & Request form (defaults recipient to ootoout@gmail.com)',
-  'ADMIN_AUDIT_EMAIL=ootoout@gmail.com',
-  'SMTP_HOST=smtp.gmail.com',
-  'SMTP_PORT=465',
-  'SMTP_SECURE=true',
-  'SMTP_USER=ootoout@gmail.com',
-  'SMTP_PASS=your_16_char_google_app_password_here',
-  'SMTP_FROM="AuraNav by Ooto" <ootoout@gmail.com>',
-  '# Note: VITE_GOOGLE_MAPS_API_KEY is embedded into dist/ when you run `npm run build:cpanel` locally.',
+  'GEMINI_API_KEY=',
+  '# Paid Gemini key override (takes priority over GEMINI_API_KEY on the server)',
+  'AURANAV_GEMINI_API_KEY=',
+  'VITE_GOOGLE_MAPS_API_KEY=',
+  '',
+  '# Feedback & Request Form Recipient (set in GoDaddy Node.js Hosting environment variables UI)',
+  '# Uses GoDaddy built-in email gateway (http://127.0.0.1:2525/api/email/send) — no SMTP config needed.',
+  'CONTACT_FORM_RECIPIENT_EMAIL=',
   '',
 ].join('\n');
 

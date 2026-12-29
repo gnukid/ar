@@ -2,10 +2,10 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import fs from 'fs';
-import nodemailer from 'nodemailer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { sendEmail } from './src/server/email.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -698,10 +698,13 @@ Rules:
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
 
-  const rawAdminAuditEmail = cleanEnvValue(process.env.ADMIN_AUDIT_EMAIL);
-  const ADMIN_AUDIT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawAdminAuditEmail)
-    ? rawAdminAuditEmail
-    : 'ootoout@gmail.com';
+  const getContactFormRecipient = (): string | null => {
+    const raw = cleanEnvValue(
+      process.env.CONTACT_FORM_RECIPIENT_EMAIL || process.env.ADMIN_AUDIT_EMAIL
+    );
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? raw : null;
+  };
+
   const FEEDBACK_CATEGORIES: Record<string, string> = {
     bug: 'Issue Report',
     feedback: 'General Feedback',
@@ -730,87 +733,9 @@ Rules:
     createdAt: string;
   }
 
-  interface SmtpConfig {
-    host: string;
-    port: number;
-    secure: boolean;
-    user: string;
-    pass: string;
-    from: { name: string; address: string };
-  }
-
-  const normalizeSmtpFrom = (
-    rawFrom: string | undefined,
-    fallbackAddress: string
-  ): { name: string; address: string } => {
-    const cleaned = stripHeaderBreaks(cleanEnvValue(rawFrom));
-    if (!cleaned) {
-      return { name: 'AuraNav by Ooto', address: fallbackAddress };
-    }
-
-    // Extract angle-bracketed email if present: e.g. `"AuraNav by Ooto" <ootoout@gmail.com>`
-    const angleMatch = cleaned.match(/^(.*?)<\s*([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)\s*>$/);
-    if (angleMatch) {
-      const displayName = angleMatch[1].replace(/^["'\s]+|["'\s]+$/g, '') || 'AuraNav by Ooto';
-      return { name: displayName, address: angleMatch[2].trim() };
-    }
-
-    // Bare email address
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
-      return { name: 'AuraNav by Ooto', address: cleaned };
-    }
-
-    // Display name only (e.g., when a secrets parser stripped `<email>` after quotes)
-    const displayName = cleaned.replace(/^["'\s]+|["'\s]+$/g, '') || 'AuraNav by Ooto';
-    return { name: displayName, address: fallbackAddress };
-  };
-
-  const getSmtpConfig = (): SmtpConfig | null => {
-    const user = cleanEnvValue(process.env.SMTP_USER);
-    const rawPass = cleanEnvValue(process.env.SMTP_PASS);
-    let host = cleanEnvValue(process.env.SMTP_HOST);
-
-    // Auto-infer Gmail SMTP when a Gmail address is provided without an explicit host
-    if (!host && /@(gmail|googlemail)\.com$/i.test(user)) {
-      host = 'smtp.gmail.com';
-    }
-
-    if (!host || !user || !rawPass) {
-      return null;
-    }
-
-    const isGmailHost = /gmail\.com$/i.test(host);
-    // Strip spaces from 16-character Gmail App Passwords if pasted with spaces
-    const pass = isGmailHost ? rawPass.replace(/\s+/g, '') : rawPass;
-
-    const rawPort = cleanEnvValue(process.env.SMTP_PORT);
-    const parsedPort = Number(rawPort);
-    const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
-
-    const rawSecure = cleanEnvValue(process.env.SMTP_SECURE).toLowerCase();
-    const secure =
-      rawSecure === 'true' || rawSecure === '1'
-        ? true
-        : rawSecure === 'false' || rawSecure === '0'
-          ? false
-          : port === 465;
-
-    const from = normalizeSmtpFrom(process.env.SMTP_FROM, user);
-    return { host, port, secure, user, pass, from };
-  };
-
   const dispatchFeedbackEmail = async (
     record: FeedbackSubmissionRecord
   ): Promise<FeedbackEmailDelivery> => {
-    const smtp = getSmtpConfig();
-    if (!smtp) {
-      return {
-        status: 'smtp-not-configured',
-        detail:
-          'SMTP delivery is not configured on this server (set SMTP_HOST, SMTP_USER, and SMTP_PASS). Use the email client button or receipt export below.',
-      };
-    }
-
     const subjectLine = `[AuraNav ${record.categoryLabel}] ${record.subject} (${record.ticketId})`;
     const textBody = [
       'AURANAV BY OOTO — FEEDBACK & REQUEST SUBMISSION',
@@ -856,96 +781,31 @@ Rules:
       </div>
     `.trim();
 
-    const mailOptions = {
-      from: smtp.from,
-      to: record.recipientEmail,
-      envelope: {
-        from: smtp.user,
+    // Send via GoDaddy Node.js Hosting loopback email gateway (src/server/email.ts).
+    // Omit `from` so the platform gateway applies its verified canonical sender identity.
+    try {
+      const { messageId } = await sendEmail({
         to: record.recipientEmail,
-      },
-      replyTo: {
-        name: record.senderName,
-        address: record.senderEmail,
-      },
-      subject: subjectLine,
-      text: textBody,
-      html: htmlBody,
-    };
-
-    const attempts: Array<{ port: number; secure: boolean }> = [
-      { port: smtp.port, secure: smtp.secure },
-    ];
-    if (smtp.port === 465) {
-      attempts.push({ port: 587, secure: false });
-    } else if (smtp.port === 587) {
-      attempts.push({ port: 465, secure: true });
+        replyTo: record.senderEmail,
+        subject: subjectLine,
+        text: textBody,
+        html: htmlBody,
+      });
+      console.log('email.send.ok', { messageId });
+      return {
+        status: 'sent',
+        messageId,
+        detail: `Delivered to ${record.recipientEmail}.`,
+      };
+    } catch (error) {
+      // Log full gateway error server-side only; never echo raw gateway errors to end-users.
+      console.error('email.send.failed', error);
+      return {
+        status: 'failed',
+        detail:
+          "We couldn't send your message right now — please try again, or use Open Email App or Copy Text below.",
+      };
     }
-
-    let lastError: unknown = null;
-    for (const attempt of attempts) {
-      try {
-        const transporter = nodemailer.createTransport({
-          host: smtp.host,
-          port: attempt.port,
-          secure: attempt.secure,
-          requireTLS: !attempt.secure && attempt.port === 587,
-          auth: {
-            user: smtp.user,
-            pass: smtp.pass,
-          },
-          connectionTimeout: 12000,
-          greetingTimeout: 12000,
-          socketTimeout: 15000,
-        });
-
-        const info = await transporter.sendMail(mailOptions);
-        return {
-          status: 'sent',
-          messageId: info.messageId,
-          detail: `Delivered via SMTP (${smtp.host}:${attempt.port}) to ${record.recipientEmail}.`,
-        };
-      } catch (err) {
-        lastError = err;
-        const mailErr = err as { code?: string; responseCode?: number };
-        // Do not retry alternate port on authentication or envelope rejection
-        if (
-          mailErr?.code === 'EAUTH' ||
-          mailErr?.code === 'EENVELOPE' ||
-          mailErr?.responseCode === 535
-        ) {
-          break;
-        }
-      }
-    }
-
-    const errObj = lastError as {
-      code?: string;
-      responseCode?: number;
-      command?: string;
-      message?: string;
-    };
-    console.warn(
-      'Feedback SMTP delivery failed; returning ticket for mailto fallback:',
-      JSON.stringify({
-        code: errObj?.code ?? null,
-        responseCode: errObj?.responseCode ?? null,
-        command: errObj?.command ?? null,
-      })
-    );
-    const isAuthError = errObj?.code === 'EAUTH' || errObj?.responseCode === 535;
-    const isEnvelopeError =
-      errObj?.code === 'EENVELOPE' ||
-      (typeof errObj?.responseCode === 'number' &&
-        errObj.responseCode >= 550 &&
-        errObj.responseCode <= 559);
-    return {
-      status: 'failed',
-      detail: isAuthError
-        ? 'SMTP authentication failed on the server. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.'
-        : isEnvelopeError
-          ? 'SMTP sender or recipient address was rejected by the mail server. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.'
-          : 'Could not reach the SMTP mail server right now. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.',
-    };
   };
 
   const feedbackRateLimits = new Map<string, number[]>();
@@ -968,6 +828,14 @@ Rules:
     }
     feedbackRateLimits.set(clientIp, recent);
 
+    const recipientEmail = getContactFormRecipient();
+    if (!recipientEmail) {
+      // Fail closed — never send to a hardcoded fallback or silently drop submissions.
+      console.error('email.contact_form.recipient_unset');
+      res.status(500).json({ error: 'Email recipient not configured' });
+      return;
+    }
+
     const body = (req.body ?? {}) as Record<string, unknown>;
 
     // Silent honeypot drop for automated bots
@@ -977,7 +845,7 @@ Rules:
         ok: true,
         delivered: false,
         ticketId: dummyId,
-        recipientEmail: ADMIN_AUDIT_EMAIL,
+        recipientEmail,
         createdAt: new Date().toISOString(),
         verifiedByServer: false,
         emailDelivery: {
@@ -1050,7 +918,7 @@ Rules:
       senderEmail: cleanSenderEmail,
       senderAffiliation: cleanAffiliation,
       recipientName: cleanRecipientName,
-      recipientEmail: ADMIN_AUDIT_EMAIL,
+      recipientEmail,
       subject: cleanSubject,
       message: cleanMessage,
       diagnostics: cleanDiagnostics,
