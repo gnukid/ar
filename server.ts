@@ -89,7 +89,9 @@ let cachedAi: GoogleGenAI | null = null;
 let cachedKey: string | undefined;
 
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey =
+    process.env.AURANAV_GEMINI_API_KEY?.trim() ||
+    process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
@@ -131,8 +133,20 @@ function getErrorStatus(error: unknown): number {
       return maybeStatus;
     }
     const msg = (error as { message?: unknown }).message;
-    if (typeof msg === 'string' && (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('"code":429'))) {
-      return 429;
+    if (typeof msg === 'string') {
+      if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('"code":429')) {
+        return 429;
+      }
+      if (
+        msg.includes('UNAUTHENTICATED') ||
+        msg.includes('ACCESS_TOKEN_TYPE_UNSUPPORTED') ||
+        msg.includes('"code":401')
+      ) {
+        return 401;
+      }
+      if (msg.includes('PERMISSION_DENIED') || msg.includes('"code":403')) {
+        return 403;
+      }
     }
   }
   return 500;
@@ -419,8 +433,8 @@ async function startServer() {
         error,
         'Could not retrieve AI-powered advice at this time. Please try again later.'
       );
-      if (status === 429) {
-        console.warn('Route advice quota limit reached (429).');
+      if (status === 429 || status === 401 || status === 403) {
+        console.warn(`Route advice Gemini API rejected (${status}).`);
       } else {
         console.error('Error fetching route advice from Gemini API:', error);
       }
@@ -560,8 +574,8 @@ ${aisData}
       res.json({ advice });
     } catch (error) {
       const { status, message } = formatApiErrorMessage(error, 'Could not retrieve AI advice.');
-      if (status === 429) {
-        console.warn('Dynamic nav advice quota limit reached (429).');
+      if (status === 429 || status === 401 || status === 403) {
+        console.warn(`Dynamic nav advice Gemini API rejected (${status}).`);
       } else {
         console.error('Error fetching dynamic advice from Gemini API:', error);
       }
@@ -652,8 +666,8 @@ Rules:
         error,
         'Could not identify species from this photo right now. Please enter details manually.'
       );
-      if (status === 429) {
-        console.warn('Species photo ID quota limit reached (429).');
+      if (status === 429 || status === 401 || status === 403) {
+        console.warn(`Species photo ID Gemini API rejected (${status}).`);
       } else {
         console.error('Error identifying species with Gemini Vision:', error);
       }
