@@ -176,6 +176,12 @@ function formatApiErrorMessage(error: unknown, fallback: string): { status: numb
       message: 'AI quota limit reached. Select a billing-enabled API key in Settings > Secrets or try again later.',
     };
   }
+  if (status === 401) {
+    return {
+      status: 401,
+      message: 'Gemini API key was rejected (401). Please check or re-select your GEMINI_API_KEY in Settings > Secrets and verify Generative Language API is enabled.',
+    };
+  }
   if (status === 403) {
     return { status: 403, message: 'AI service access denied. Please check your API key in Settings > Secrets.' };
   }
@@ -656,8 +662,17 @@ Rules:
   });
 
   // Validated, rate-limited Nodemailer SMTP feedback & request endpoint -> ootoout@gmail.com
-  const cleanEnvValue = (value: string | undefined): string =>
-    (value ?? '').trim().replace(/^["']|["']$/g, '').trim();
+  const cleanEnvValue = (value: string | undefined): string => {
+    const trimmed = (value ?? '').trim();
+    if (
+      trimmed.length >= 2 &&
+      ((trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.slice(1, -1).indexOf('"') === -1) ||
+        (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.slice(1, -1).indexOf("'") === -1))
+    ) {
+      return trimmed.slice(1, -1).trim();
+    }
+    return trimmed;
+  };
 
   const stripHeaderBreaks = (val: string): string => val.replace(/[\r\n]+/g, ' ').trim();
 
@@ -669,7 +684,10 @@ Rules:
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
 
-  const ADMIN_AUDIT_EMAIL = cleanEnvValue(process.env.ADMIN_AUDIT_EMAIL) || 'ootoout@gmail.com';
+  const rawAdminAuditEmail = cleanEnvValue(process.env.ADMIN_AUDIT_EMAIL);
+  const ADMIN_AUDIT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawAdminAuditEmail)
+    ? rawAdminAuditEmail
+    : 'ootoout@gmail.com';
   const FEEDBACK_CATEGORIES: Record<string, string> = {
     bug: 'Issue Report',
     feedback: 'General Feedback',
@@ -704,8 +722,34 @@ Rules:
     secure: boolean;
     user: string;
     pass: string;
-    from: string;
+    from: { name: string; address: string };
   }
+
+  const normalizeSmtpFrom = (
+    rawFrom: string | undefined,
+    fallbackAddress: string
+  ): { name: string; address: string } => {
+    const cleaned = stripHeaderBreaks(cleanEnvValue(rawFrom));
+    if (!cleaned) {
+      return { name: 'AuraNav by Ooto', address: fallbackAddress };
+    }
+
+    // Extract angle-bracketed email if present: e.g. `"AuraNav by Ooto" <ootoout@gmail.com>`
+    const angleMatch = cleaned.match(/^(.*?)<\s*([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)\s*>$/);
+    if (angleMatch) {
+      const displayName = angleMatch[1].replace(/^["'\s]+|["'\s]+$/g, '') || 'AuraNav by Ooto';
+      return { name: displayName, address: angleMatch[2].trim() };
+    }
+
+    // Bare email address
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      return { name: 'AuraNav by Ooto', address: cleaned };
+    }
+
+    // Display name only (e.g., when a secrets parser stripped `<email>` after quotes)
+    const displayName = cleaned.replace(/^["'\s]+|["'\s]+$/g, '') || 'AuraNav by Ooto';
+    return { name: displayName, address: fallbackAddress };
+  };
 
   const getSmtpConfig = (): SmtpConfig | null => {
     const user = cleanEnvValue(process.env.SMTP_USER);
@@ -737,7 +781,7 @@ Rules:
           ? false
           : port === 465;
 
-    const from = cleanEnvValue(process.env.SMTP_FROM) || `"AuraNav by Ooto" <${user}>`;
+    const from = normalizeSmtpFrom(process.env.SMTP_FROM, user);
     return { host, port, secure, user, pass, from };
   };
 
@@ -801,7 +845,14 @@ Rules:
     const mailOptions = {
       from: smtp.from,
       to: record.recipientEmail,
-      replyTo: `"${record.senderName.replace(/"/g, '')}" <${record.senderEmail}>`,
+      envelope: {
+        from: smtp.user,
+        to: record.recipientEmail,
+      },
+      replyTo: {
+        name: record.senderName,
+        address: record.senderEmail,
+      },
       subject: subjectLine,
       text: textBody,
       html: htmlBody,
@@ -842,23 +893,43 @@ Rules:
       } catch (err) {
         lastError = err;
         const mailErr = err as { code?: string; responseCode?: number };
-        // Do not retry alternate port on authentication failure
-        if (mailErr?.code === 'EAUTH' || mailErr?.responseCode === 535) {
+        // Do not retry alternate port on authentication or envelope rejection
+        if (
+          mailErr?.code === 'EAUTH' ||
+          mailErr?.code === 'EENVELOPE' ||
+          mailErr?.responseCode === 535
+        ) {
           break;
         }
       }
     }
 
-    const errObj = lastError as { code?: string; responseCode?: number; message?: string };
+    const errObj = lastError as {
+      code?: string;
+      responseCode?: number;
+      command?: string;
+      message?: string;
+    };
     console.warn(
       'Feedback SMTP delivery failed; returning ticket for mailto fallback:',
-      errObj?.code || errObj?.responseCode || errObj?.message || 'unknown error'
+      JSON.stringify({
+        code: errObj?.code ?? null,
+        responseCode: errObj?.responseCode ?? null,
+        command: errObj?.command ?? null,
+      })
     );
+    const isAuthError = errObj?.code === 'EAUTH' || errObj?.responseCode === 535;
+    const isEnvelopeError =
+      errObj?.code === 'EENVELOPE' ||
+      (typeof errObj?.responseCode === 'number' &&
+        errObj.responseCode >= 550 &&
+        errObj.responseCode <= 559);
     return {
       status: 'failed',
-      detail:
-        errObj?.code === 'EAUTH' || errObj?.responseCode === 535
-          ? 'SMTP authentication failed on the server. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.'
+      detail: isAuthError
+        ? 'SMTP authentication failed on the server. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.'
+        : isEnvelopeError
+          ? 'SMTP sender or recipient address was rejected by the mail server. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.'
           : 'Could not reach the SMTP mail server right now. Your ticket is saved below — use Open Email App or Copy Receipt to send directly.',
     };
   };
