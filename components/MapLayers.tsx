@@ -25,10 +25,9 @@ const MapLayers: React.FC<MapLayersProps> = ({ view, mapSize, latLonToScreen }) 
         const { center, zoom } = view;
 
         const lines = { horizontal: [] as { y: number, label: string }[], vertical: [] as { x: number, label: string }[] };
-        const scale = Math.pow(2, zoom) * 50;
-
-        const latDegPerPixel = 1 / scale;
-        const lonDegPerPixel = latDegPerPixel / Math.cos(center.lat * Math.PI / 180);
+        const worldSize = 256 * Math.pow(2, zoom);
+        const lonDegPerPixel = 360 / worldSize;
+        const latDegPerPixel = lonDegPerPixel * Math.cos(center.lat * Math.PI / 180);
 
         const latSpan = height * latDegPerPixel;
         const lonSpan = width * lonDegPerPixel;

@@ -3,8 +3,19 @@ import DataPanel from './DataPanel';
 import { NavigationContext } from '../App';
 import MapLayers from './MapLayers';
 import MarineGoogleMap, { GoogleMapTypeId } from './MarineGoogleMap';
+import OfflineTileCanvas from './OfflineTileCanvas';
+import OfflineMapsModal from './OfflineMapsModal';
 import { AisTarget, Waypoint, WeatherData } from '../types';
 import { BAJA_PROTECTED_AREAS, OBSERVATION_CATEGORIES } from '../data/bajaSurData';
+import {
+  CustomMapOverlayRecord,
+  GeoBounds,
+  buildGoogleMapsHandoffUrl,
+  getAllCustomMapOverlays,
+  getAllOfflineRegions,
+  latLonToWorldPx,
+  worldPxToLatLon,
+} from '../services/offlineMapStore';
 
 // --- HELPER FUNCTIONS ---
 const haversineDistanceNM = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -242,6 +253,20 @@ const Dashboard: React.FC = () => {
   } | null>(null);
   const [mapTypeId, setMapTypeId] = useState<GoogleMapTypeId>('hybrid');
   const [isMapOptionsOpen, setIsMapOptionsOpen] = useState(false);
+  const [isOfflineModalOpen, setIsOfflineModalOpen] = useState(false);
+  const [showOfflineSeamark, setShowOfflineSeamark] = useState(true);
+  const [offlineCacheVersion, setOfflineCacheVersion] = useState(0);
+  const [savedOfflineRegionsCount, setSavedOfflineRegionsCount] = useState(0);
+  const [customOverlays, setCustomOverlays] = useState<CustomMapOverlayRecord[]>([]);
+  const offlineDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startCenterWorldX: number;
+    startCenterWorldY: number;
+    zoom: number;
+    moved: boolean;
+  } | null>(null);
   const [isDataPanelOpen, setIsDataPanelOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -253,6 +278,20 @@ const Dashboard: React.FC = () => {
       return [];
     }
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([getAllOfflineRegions(), getAllCustomMapOverlays()]).then(
+      ([regions, overlays]) => {
+        if (cancelled) return;
+        setSavedOfflineRegionsCount(regions.length);
+        setCustomOverlays(overlays);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [offlineCacheVersion]);
 
   const dismissProtectedZone = useCallback((zoneId: string) => {
     setAcknowledgedZoneIds((prev) => {
@@ -293,6 +332,7 @@ const Dashboard: React.FC = () => {
     gpsSource,
     setGpsSource,
     language,
+    isOnline,
     ownShip,
     aisTargets,
     activeRoute,
@@ -331,34 +371,121 @@ const Dashboard: React.FC = () => {
     if (mapSize.width === 0 || mapSize.height === 0) {
       return {
         latLonToScreen: () => ({ x: 0, y: 0 }),
-        screenToLatLon: () => ({ lat: 0, lon: 0 }),
+        screenToLatLon: () => ({ lat: view.center.lat, lon: view.center.lon }),
         metersToPixels: () => 0,
       };
     }
 
-    const DEG_TO_RAD = Math.PI / 180;
-    const lonFactorCalc = Math.cos(view.center.lat * DEG_TO_RAD);
-    const scale = Math.pow(2, view.zoom) * 50;
+    const centerWorld = latLonToWorldPx(view.center.lat, view.center.lon, view.zoom);
+    const metersPerPixel =
+      (156543.03392 * Math.cos((view.center.lat * Math.PI) / 180)) / Math.pow(2, view.zoom);
 
     const latLonToScreen = (lat: number, lon: number) => {
-      const x = (lon - view.center.lon) * scale * lonFactorCalc + mapSize.width / 2;
-      const y = (view.center.lat - lat) * scale + mapSize.height / 2;
-      return { x, y };
+      const p = latLonToWorldPx(lat, lon, view.zoom);
+      return {
+        x: p.x - centerWorld.x + mapSize.width / 2,
+        y: p.y - centerWorld.y + mapSize.height / 2,
+      };
     };
 
     const screenToLatLon = (x: number, y: number) => {
-      const lat = view.center.lat - (y - mapSize.height / 2) / scale;
-      const lon = view.center.lon + (x - mapSize.width / 2) / (scale * lonFactorCalc);
-      return { lat, lon };
+      const wx = centerWorld.x + (x - mapSize.width / 2);
+      const wy = centerWorld.y + (y - mapSize.height / 2);
+      return worldPxToLatLon(wx, wy, view.zoom);
     };
 
-    const metersToPixels = (meters: number) => {
-      const degrees = meters / 111320;
-      return degrees * scale;
-    };
+    const metersToPixels = (meters: number) => (metersPerPixel > 0 ? meters / metersPerPixel : 0);
 
     return { latLonToScreen, screenToLatLon, metersToPixels };
   }, [view.zoom, view.center, mapSize]);
+
+  const currentViewBounds = useMemo<GeoBounds>(() => {
+    if (mapSize.width > 0 && mapSize.height > 0) {
+      const nw = screenToLatLon(0, 0);
+      const se = screenToLatLon(mapSize.width, mapSize.height);
+      return {
+        north: Math.max(nw.lat, se.lat),
+        south: Math.min(nw.lat, se.lat),
+        west: Math.min(nw.lon, se.lon),
+        east: Math.max(nw.lon, se.lon),
+      };
+    }
+    return {
+      north: view.center.lat + 0.18,
+      south: view.center.lat - 0.18,
+      west: view.center.lon - 0.22,
+      east: view.center.lon + 0.22,
+    };
+  }, [mapSize.width, mapSize.height, screenToLatLon, view.center.lat, view.center.lon]);
+
+  const handleJumpToOfflineBounds = useCallback(
+    (bounds: GeoBounds) => {
+      const centerLat = (bounds.north + bounds.south) / 2;
+      const centerLon = (bounds.east + bounds.west) / 2;
+      const spanLon = Math.max(0.01, bounds.east - bounds.west);
+      const spanLat = Math.max(0.01, bounds.north - bounds.south);
+      const w = mapSize.width || 640;
+      const h = mapSize.height || 480;
+      const zoomLon = Math.log2((w * 360) / (spanLon * 256));
+      const zoomLat = Math.log2((h * 180) / (spanLat * 256));
+      const nextZoom = Math.max(6, Math.min(15, Math.floor(Math.min(zoomLon, zoomLat))));
+      setIsFollowing(false);
+      setVisualOptions((v) => ({ ...v, showMaps: false }));
+      setView({ zoom: nextZoom, center: { lat: centerLat, lon: centerLon } });
+    },
+    [mapSize.width, mapSize.height, setVisualOptions]
+  );
+
+  const handleOfflinePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const centerWorld = latLonToWorldPx(view.center.lat, view.center.lon, view.zoom);
+    offlineDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startCenterWorldX: centerWorld.x,
+      startCenterWorldY: centerWorld.y,
+      zoom: view.zoom,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleOfflinePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = offlineDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 4) {
+      drag.moved = true;
+      setIsFollowing(false);
+    }
+    if (drag.moved) {
+      const nextCenter = worldPxToLatLon(
+        drag.startCenterWorldX - dx,
+        drag.startCenterWorldY - dy,
+        drag.zoom
+      );
+      setView((v) => ({ ...v, center: nextCenter }));
+    }
+  };
+
+  const handleOfflinePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = offlineDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    offlineDragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const handleOfflineWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (Math.abs(e.deltaY) < 4) return;
+    setView((v) => ({
+      ...v,
+      zoom: Math.max(5, Math.min(18, v.zoom + (e.deltaY < 0 ? 1 : -1))),
+    }));
+  };
 
   const cpaAlarmTargetIds = useMemo(
     () => new Set(alarms.filter((a) => a.type === 'cpa' && !a.acknowledged).map((a) => a.targetId)),
@@ -470,8 +597,29 @@ const Dashboard: React.FC = () => {
             </>
           ) : (
             mapSize.width > 0 && (
-              <svg width={mapSize.width} height={mapSize.height}>
-                <MapLayers view={view} mapSize={mapSize} latLonToScreen={latLonToScreen} />
+              <div
+                className="w-full h-full relative select-none touch-none cursor-grab active:cursor-grabbing"
+                onPointerDown={handleOfflinePointerDown}
+                onPointerMove={handleOfflinePointerMove}
+                onPointerUp={handleOfflinePointerUp}
+                onPointerCancel={handleOfflinePointerUp}
+                onWheel={handleOfflineWheel}
+              >
+                <OfflineTileCanvas
+                  view={view}
+                  mapSize={mapSize}
+                  showSeamark={showOfflineSeamark}
+                  customOverlays={customOverlays}
+                  cacheVersion={offlineCacheVersion}
+                  isEs={isEs}
+                  onOpenOfflineManager={() => setIsOfflineModalOpen(true)}
+                />
+                <svg
+                  width={mapSize.width}
+                  height={mapSize.height}
+                  className="relative z-10 pointer-events-none"
+                >
+                  <MapLayers view={view} mapSize={mapSize} latLonToScreen={latLonToScreen} />
                 {visualOptions.showWeatherOverlay && (
                   <WeatherOverlay
                     mapSize={mapSize}
@@ -628,7 +776,8 @@ const Dashboard: React.FC = () => {
                   heading={ownShip.heading}
                   isLand={isLand}
                 />
-              </svg>
+                </svg>
+              </div>
             )
           )}
         </div>
@@ -810,7 +959,7 @@ const Dashboard: React.FC = () => {
           </div>
 
           {isMapOptionsOpen && (
-            <div className="w-[240px] max-w-[calc(100vw-24px)] bg-gray-950/95 backdrop-blur-md border border-gray-700/90 rounded-xl p-3 shadow-2xl text-xs space-y-3">
+            <div className="w-[250px] max-w-[calc(100vw-24px)] max-h-[75vh] overflow-y-auto bg-gray-950/95 backdrop-blur-md border border-gray-700/90 rounded-xl p-3 shadow-2xl text-xs space-y-3">
               <div className="flex items-center justify-between border-b border-gray-800 pb-2">
                 <span className="font-bold text-gray-100 flex items-center gap-1.5">
                   <i className="fas fa-map text-cyan-400"></i>
@@ -883,6 +1032,70 @@ const Dashboard: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {/* Offline Regions, Local Chart Import & Google Maps App Handoff */}
+              <div className="space-y-1.5 pt-1 border-t border-gray-800">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                  {isEs ? 'Uso en Campo / Sin Wi-Fi' : 'Field / Offline Maps'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMapOptionsOpen(false);
+                    setIsOfflineModalOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md bg-cyan-950/70 hover:bg-cyan-900/80 border border-cyan-500/50 text-cyan-100 font-semibold transition-colors"
+                >
+                  <span className="flex items-center gap-2">
+                    <i className="fas fa-cloud-download-alt text-cyan-400"></i>
+                    <span>
+                      {isEs ? 'Regiones y Cartas Offline' : 'Offline Regions & Charts'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-950 text-cyan-300">
+                    {savedOfflineRegionsCount + customOverlays.length}
+                  </span>
+                </button>
+
+                {!visualOptions.showMaps && (
+                  <button
+                    type="button"
+                    onClick={() => setShowOfflineSeamark((prev) => !prev)}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md border transition-colors ${
+                      showOfflineSeamark
+                        ? 'bg-cyan-950/60 border-cyan-500/50 text-cyan-200'
+                        : 'bg-gray-900 border-gray-800 text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <i className="fas fa-anchor w-3.5 text-center"></i>
+                      <span>{isEs ? 'Marcas OpenSeaMap' : 'OpenSeaMap Marks'}</span>
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold uppercase ${
+                        showOfflineSeamark ? 'text-cyan-400' : 'text-gray-500'
+                      }`}
+                    >
+                      {showOfflineSeamark ? (isEs ? 'Sí' : 'On') : isEs ? 'No' : 'Off'}
+                    </span>
+                  </button>
+                )}
+
+                <a
+                  href={buildGoogleMapsHandoffUrl(ownShip.lat, ownShip.lon)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-200 font-semibold transition-colors"
+                >
+                  <span className="flex items-center gap-2">
+                    <i className="fas fa-map-pin text-amber-400 w-3.5 text-center"></i>
+                    <span>
+                      {isEs ? 'Abrir en App Google Maps' : 'Open in Google Maps App'}
+                    </span>
+                  </span>
+                  <i className="fas fa-external-link-alt text-[10px] text-gray-400"></i>
+                </a>
+              </div>
 
               {/* Map Layers */}
               <div className="space-y-1.5">
@@ -1041,6 +1254,20 @@ const Dashboard: React.FC = () => {
         <div className="w-full max-h-[48vh] md:max-h-none md:w-[340px] xl:w-[370px] bg-gray-900/95 border-t md:border-t-0 md:border-l border-gray-800 overflow-y-auto shrink-0">
           <DataPanel />
         </div>
+      )}
+
+      {isOfflineModalOpen && (
+        <OfflineMapsModal
+          isEs={isEs}
+          isOnline={isOnline}
+          ownShip={{ lat: ownShip.lat, lon: ownShip.lon }}
+          currentViewBounds={currentViewBounds}
+          currentZoom={view.zoom}
+          activeWaypoint={activeRoute?.waypoints?.[0] ?? null}
+          onClose={() => setIsOfflineModalOpen(false)}
+          onJumpToBounds={handleJumpToOfflineBounds}
+          onOfflineDataChanged={() => setOfflineCacheVersion((v) => v + 1)}
+        />
       )}
     </div>
   );

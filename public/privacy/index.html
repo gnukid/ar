@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — AuraNav by Ooto</title>
+  <meta name="description" content="Official Privacy Policy and Google API Limited Use Disclosure for AuraNav by Ooto." />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #030712;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #d1d5db;
+      --heading: #ffffff;
+      --muted: #9ca3af;
+      --accent: #06b6d4;
+      --accent-soft: rgba(8, 51, 68, 0.45);
+      --accent-border: rgba(6, 182, 212, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 24px 16px 48px;
+    }
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    header {
+      background: #030712;
+      border-bottom: 1px solid var(--border);
+      padding: 20px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand img {
+      height: 30px;
+      width: auto;
+      filter: brightness(0) invert(1);
+    }
+    .brand-divider {
+      width: 1px;
+      height: 26px;
+      background: var(--border);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.1rem;
+      color: var(--heading);
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    nav a {
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: #111827;
+    }
+    nav a.active, nav a.primary {
+      background: #0891b2;
+      border-color: #0891b2;
+      color: #ffffff;
+    }
+    nav a:hover { opacity: 0.92; }
+    main {
+      padding: 28px 24px;
+    }
+    h2 {
+      margin: 24px 0 10px;
+      font-size: 1.08rem;
+      color: var(--heading);
+    }
+    h2:first-child { margin-top: 0; }
+    p, li { font-size: 0.94rem; }
+    ul { padding-left: 20px; margin: 8px 0 16px; }
+    li { margin-bottom: 8px; }
+    strong { color: var(--heading); }
+    a { color: #38bdf8; }
+    .callout {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin: 18px 0;
+    }
+    .callout h2 {
+      margin-top: 0;
+      color: #a5f3fc;
+    }
+    .callout .highlight {
+      color: #cffafe;
+      font-weight: 600;
+    }
+    footer {
+      background: #030712;
+      border-top: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <article class="container">
+    <header>
+      <div class="brand">
+        <img src="/assets/aistudio/Ooto_Wavelt_Logo-removebg-youtube_b7c44a62.png" alt="Ooto" />
+        <div class="brand-divider"></div>
+        <div>
+          <h1>AuraNav by Ooto &middot; Privacy Policy</h1>
+          <p>Effective Date: December 28, 2026 &middot; Contact: ootoout@gmail.com</p>
+        </div>
+      </div>
+      <nav aria-label="Legal navigation">
+        <a href="/privacy" class="active">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+        <a href="/" class="primary">Open AuraNav</a>
+      </nav>
+    </header>
+
+    <main>
+      <section>
+        <h2>1. Who We Are &amp; Scope</h2>
+        <p>
+          This Privacy Policy explains how <strong>Ooto</strong> ("we", "our", "us") collects, uses, and protects
+          information when you use the <strong>AuraNav</strong> web application for basic marine and land navigation,
+          touring, and Baja California Sur (Mexico) Citizen Science flora and fauna notation.
+        </p>
+      </section>
+
+      <section>
+        <h2>2. Information We Collect &amp; How It Is Used</h2>
+        <ul>
+          <li>
+            <strong>Google Account Information (Optional):</strong> If you choose to sign in with Google via Firebase
+            Authentication to sync Citizen Science records to your own Google Drive, we receive your basic profile name,
+            email address, and an OAuth access token held strictly in browser memory (never persisted to
+            <code>localStorage</code> or <code>sessionStorage</code>).
+          </li>
+          <li>
+            <strong>Device GPS Location (WGS-84):</strong> Only when you enable Live GPS mode, coordinates are used
+            locally on your device to display your position, record tracks, alert you to CONANP protected areas, and
+            geotag Citizen Science sightings. We do not track or sell your background location history.
+          </li>
+          <li>
+            <strong>Field Observations, Photos &amp; Logbooks:</strong> Your sightings, photographs, GPS tracks, safety
+            checklists, and expedition logbooks are stored locally on your device (IndexedDB and
+            <code>localStorage</code>) so AuraNav functions offline in the field.
+          </li>
+          <li>
+            <strong>Weather &amp; Optional AI Assistance:</strong> Live weather lookups send approximate coordinates to
+            Open-Meteo. If you invoke optional AI species photo identification or route briefings, the submitted photo
+            or route summary is processed through our server for immediate response without retaining your media or
+            training models on it.
+          </li>
+          <li>
+            <strong>Feedback &amp; Support Submissions:</strong> When you submit an issue report, suggestion, or update
+            request via the in-app Feedback &amp; Request Desk, we use the name, email, and message you provide solely
+            to respond and improve AuraNav.
+          </li>
+        </ul>
+      </section>
+
+      <section class="callout">
+        <h2>3. Google API Services &amp; Limited Use Disclosure</h2>
+        <p>
+          AuraNav requests only the non-sensitive Google Drive per-file scope
+          (<code>https://www.googleapis.com/auth/drive.file</code>), which restricts access strictly to the Google
+          Sheets logs and sighting photos that you create or open inside AuraNav. AuraNav never reads, modifies, or
+          deletes any other files in your Google Drive.
+        </p>
+        <p class="highlight">
+          AuraNav's use and transfer to any other app of information received from Google APIs strictly adheres to the
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer">Google API Services User Data Policy</a>,
+          including the Limited Use requirements.
+        </p>
+        <p>
+          Every creation, update, deletion, or bulk sync to Google Sheets or Drive requires your explicit in-app
+          confirmation. We never use Google Workspace user data for advertising, data brokering, or training generalized
+          AI/ML models.
+        </p>
+      </section>
+
+      <section>
+        <h2>4. Third-Party Services</h2>
+        <p>
+          AuraNav relies on third-party infrastructure to operate: Google Maps Platform (interactive mapping), Firebase
+          Authentication (Google sign-in), Google Drive and Sheets APIs (user-initiated field log sync), Open-Meteo
+          (weather and marine forecasts), and Google Gemini API (optional AI assistance). Each provider processes
+          requests under its own privacy policy.
+        </p>
+      </section>
+
+      <section>
+        <h2>5. Data Retention, Control &amp; Deletion</h2>
+        <p>
+          We do not sell your personal information. You may sign out at any time, clear local device data from your
+          browser or app settings, delete your AuraNav spreadsheets directly in your Google Drive, and revoke AuraNav
+          OAuth access anytime at
+          <a href="https://myaccount.google.com/permissions" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
+          For privacy questions or data deletion requests, email
+          <a href="mailto:ootoout@gmail.com">ootoout@gmail.com</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <span>&copy; 2026 Ooto &middot; AuraNav</span>
+      <span>
+        <a href="/terms">Terms of Service</a> &middot;
+        <a href="mailto:ootoout@gmail.com">ootoout@gmail.com</a>
+      </span>
+    </footer>
+  </article>
+</body>
+</html>

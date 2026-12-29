@@ -70,32 +70,40 @@ const LegalModal: React.FC<LegalModalProps> = ({
         </button>
       </header>
 
-      {/* Tab Switcher */}
-      <div className="px-5 py-2.5 bg-gray-950/70 border-b border-gray-800 flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={() => setActiveTab('privacy')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === 'privacy'
-              ? 'bg-cyan-600 text-white'
-              : 'bg-gray-900 text-gray-300 hover:bg-gray-800 border border-gray-800'
-          }`}
+      {/* Tab Switcher + Direct Review Link */}
+      <div className="px-5 py-2.5 bg-gray-950/70 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('privacy')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              activeTab === 'privacy'
+                ? 'bg-cyan-600 text-white'
+                : 'bg-gray-900 text-gray-300 hover:bg-gray-800 border border-gray-800'
+            }`}
+          >
+            <i className="fas fa-user-shield"></i>
+            <span>{isEs ? 'Política de Privacidad' : 'Privacy Policy'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('terms')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              activeTab === 'terms'
+                ? 'bg-cyan-600 text-white'
+                : 'bg-gray-900 text-gray-300 hover:bg-gray-800 border border-gray-800'
+            }`}
+          >
+            <i className="fas fa-file-contract"></i>
+            <span>{isEs ? 'Términos de Servicio' : 'Terms of Service'}</span>
+          </button>
+        </div>
+        <a
+          href={activeTab === 'privacy' ? '/privacy' : '/terms'}
+          className="text-[11px] font-mono text-cyan-400 hover:text-cyan-300 underline"
         >
-          <i className="fas fa-user-shield"></i>
-          <span>{isEs ? 'Política de Privacidad' : 'Privacy Policy'}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('terms')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === 'terms'
-              ? 'bg-cyan-600 text-white'
-              : 'bg-gray-900 text-gray-300 hover:bg-gray-800 border border-gray-800'
-          }`}
-        >
-          <i className="fas fa-file-contract"></i>
-          <span>{isEs ? 'Términos de Servicio' : 'Terms of Service'}</span>
-        </button>
+          {activeTab === 'privacy' ? '/privacy' : '/terms'}
+        </a>
       </div>
 
       {/* Document Body */}

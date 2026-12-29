@@ -987,6 +987,38 @@ Rules:
     });
   });
 
+  // Serve standalone, crawler-readable HTML for /privacy and /terms (Google OAuth & Play/Web review)
+  const resolveStaticLegalFile = (doc: 'privacy' | 'terms'): string | null => {
+    const candidates = [
+      path.resolve(__dirname, 'dist', doc, 'index.html'),
+      path.resolve(__dirname, '..', 'dist', doc, 'index.html'),
+      path.resolve(process.cwd(), 'dist', doc, 'index.html'),
+      path.resolve(__dirname, 'public', doc, 'index.html'),
+      path.resolve(process.cwd(), 'public', doc, 'index.html'),
+    ];
+    return candidates.find((p) => fs.existsSync(p)) ?? null;
+  };
+
+  app.get(['/privacy', '/privacy/', '/privacy-policy', '/privacy.html'], (_req: Request, res: Response, next: NextFunction) => {
+    const filePath = resolveStaticLegalFile('privacy');
+    if (filePath) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.sendFile(filePath);
+      return;
+    }
+    next();
+  });
+
+  app.get(['/terms', '/terms/', '/terms-of-service', '/terms.html'], (_req: Request, res: Response, next: NextFunction) => {
+    const filePath = resolveStaticLegalFile('terms');
+    if (filePath) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.sendFile(filePath);
+      return;
+    }
+    next();
+  });
+
   app.use((err: Error & { status?: number }, _req: Request, res: Response, next: NextFunction) => {
     if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
       res.status(400).json({ error: 'Invalid JSON payload.' });
