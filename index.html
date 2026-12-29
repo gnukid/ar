@@ -18,8 +18,33 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('auranav_theme');
+          if (!saved) {
+            var prefs = JSON.parse(localStorage.getItem('auranav_bcs_prefs_v1') || '{}');
+            if (prefs && (prefs.themeMode === 'light' || prefs.themeMode === 'dark')) {
+              saved = prefs.themeMode;
+            }
+          }
+          var mode = saved === 'light' ? 'light' : 'dark';
+          var root = document.documentElement;
+          if (mode === 'dark') {
+            root.classList.add('dark');
+          } else {
+            root.classList.remove('dark');
+          }
+          root.style.colorScheme = mode;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', mode === 'dark' ? '#061326' : '#ffffff');
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
   </head>
-  <body class="bg-[#0b111c] text-slate-100 antialiased selection:bg-cyan-500/30">
+  <body class="bg-white dark:bg-navy-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-cyan-500/30">
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>

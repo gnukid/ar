@@ -14,6 +14,7 @@ import {
   GpsSourceMode,
   UserRole,
   Language,
+  ThemeMode,
   FuelSettings,
   CitizenScienceObservation,
   TrackRecording,
@@ -32,6 +33,7 @@ import OnboardingModal from './components/OnboardingModal';
 import PWAInstallButton from './components/PWAInstallButton';
 import LegalModal, { LegalTab } from './components/LegalModal';
 import FeedbackModal from './components/FeedbackModal';
+import QuickStartGuideModal from './components/QuickStartGuideModal';
 import { getDynamicNavAdvice } from './services/geminiService';
 
 const OOTO_LOGO_SRC = '/assets/aistudio/Ooto_Wavelt_Logo-removebg-youtube_b7c44a62.png';
@@ -60,6 +62,7 @@ import { t } from './data/i18n';
 export const NavigationContext = createContext<NavigationContextType | null>(null);
 
 const PREFS_KEY = 'auranav_bcs_prefs_v1';
+const THEME_KEY = 'auranav_theme';
 const TRANSECTS_KEY = 'auranav_bcs_transects_v1';
 const ONBOARDING_KEY = 'auranav_onboarding_done';
 
@@ -113,6 +116,35 @@ const App: React.FC = () => {
   const [language, setLanguage] = useState<Language>(
     savedPrefs.language === 'es' ? 'es' : 'en'
   );
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    try {
+      const direct = localStorage.getItem(THEME_KEY);
+      if (direct === 'light' || direct === 'dark') return direct;
+    } catch {
+      // ignore storage errors
+    }
+    return savedPrefs.themeMode === 'light' ? 'light' : 'dark';
+  });
+
+  const toggleThemeMode = useCallback(() => {
+    setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  // Sync <html class="dark">, color-scheme, and theme-color meta tag
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', themeMode === 'dark');
+    root.style.colorScheme = themeMode;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', themeMode === 'dark' ? '#061326' : '#ffffff');
+    }
+    try {
+      localStorage.setItem(THEME_KEY, themeMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [themeMode]);
 
   const [activeView, setActiveView] = useState<'dashboard' | 'route' | 'science' | 'safety'>('dashboard');
   const [activeRoute, setActiveRoute] = useState<Route | null>(() => BAJA_PRESET_ROUTES[0]);
@@ -138,6 +170,7 @@ const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNavLogOpen, setIsNavLogOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isHelpGuideOpen, setIsHelpGuideOpen] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<LegalTab | null>(null);
   const [standaloneLegalTab, setStandaloneLegalTab] = useState<LegalTab | null>(() =>
     detectStandaloneLegalRoute()
@@ -219,6 +252,7 @@ const App: React.FC = () => {
           gpsSource,
           userRole,
           language,
+          themeMode,
           alarmSettings,
           fuelSettings,
         })
@@ -226,7 +260,7 @@ const App: React.FC = () => {
     } catch {
       // ignore storage errors
     }
-  }, [operationMode, gpsSource, userRole, language, alarmSettings, fuelSettings]);
+  }, [operationMode, gpsSource, userRole, language, themeMode, alarmSettings, fuelSettings]);
 
   useEffect(() => {
     try {
@@ -576,6 +610,7 @@ const App: React.FC = () => {
     setIsNavLogOpen(false);
     setIsSettingsOpen(false);
     setIsFeedbackOpen(false);
+    setIsHelpGuideOpen(false);
     setLegalModalTab(null);
     setMobConfirmOpen(false);
     setAnchorModalOpen(false);
@@ -586,6 +621,7 @@ const App: React.FC = () => {
     isNavLogOpen ||
     isSettingsOpen ||
     isFeedbackOpen ||
+    isHelpGuideOpen ||
     legalModalTab !== null ||
     mobConfirmOpen ||
     anchorModalOpen;
@@ -603,12 +639,15 @@ const App: React.FC = () => {
     setActiveView((prev) => (prev === view ? 'dashboard' : view));
   };
 
-  const toggleOverlayPanel = (panel: 'alerts' | 'navlog' | 'settings' | 'feedback' | 'legal') => {
+  const toggleOverlayPanel = (
+    panel: 'alerts' | 'navlog' | 'settings' | 'feedback' | 'legal' | 'help'
+  ) => {
     const isCurrentlyOpen =
       (panel === 'alerts' && isAlertsPanelOpen) ||
       (panel === 'navlog' && isNavLogOpen) ||
       (panel === 'settings' && isSettingsOpen) ||
       (panel === 'feedback' && isFeedbackOpen) ||
+      (panel === 'help' && isHelpGuideOpen) ||
       (panel === 'legal' && legalModalTab !== null);
 
     closeAllOverlays();
@@ -617,6 +656,7 @@ const App: React.FC = () => {
       if (panel === 'navlog') setIsNavLogOpen(true);
       if (panel === 'settings') setIsSettingsOpen(true);
       if (panel === 'feedback') setIsFeedbackOpen(true);
+      if (panel === 'help') setIsHelpGuideOpen(true);
       if (panel === 'legal') setLegalModalTab('privacy');
     }
   };
@@ -704,6 +744,9 @@ const App: React.FC = () => {
     setUserRole,
     language,
     setLanguage,
+    themeMode,
+    setThemeMode,
+    toggleThemeMode,
     isOnline,
     ownShip,
     aisTargets,
@@ -777,24 +820,24 @@ const App: React.FC = () => {
 
   return (
     <NavigationContext.Provider value={navContextValue}>
-      <div className="h-[100dvh] w-full flex flex-col bg-gray-950 text-gray-100 antialiased overflow-hidden">
+      <div className="h-[100dvh] w-full flex flex-col bg-white dark:bg-navy-950 text-slate-900 dark:text-slate-100 antialiased overflow-hidden transition-colors duration-150">
         {/* Quota Banner */}
         {gmpQuotaExceeded && (
-          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-3 py-1.5 text-xs text-center shrink-0">
+          <div className="bg-amber-50 dark:bg-amber-950/90 border-b border-amber-300 dark:border-amber-600/50 text-amber-900 dark:text-amber-200 px-3 py-1.5 text-xs text-center shrink-0">
             Google Maps Platform quota reached. Switch off &ldquo;Maps On&rdquo; to continue with the offline chart view.
           </div>
         )}
 
         {/* Offline Field Banner */}
         {!isOnline && (
-          <div className="bg-amber-950/90 border-b border-amber-600/50 text-amber-200 px-3 py-1.5 text-[11px] sm:text-xs text-center shrink-0 flex items-center justify-center gap-2">
-            <i className="fas fa-wifi-slash text-amber-400"></i>
+          <div className="bg-amber-50 dark:bg-amber-950/90 border-b border-amber-300 dark:border-amber-600/50 text-amber-900 dark:text-amber-200 px-3 py-1.5 text-[11px] sm:text-xs text-center shrink-0 flex items-center justify-center gap-2">
+            <i className="fas fa-wifi-slash text-amber-600 dark:text-amber-400"></i>
             <span className="truncate">{t(language, 'offlineBanner')}</span>
           </div>
         )}
 
         {/* Top Compact Expedition Control Ribbon */}
-        <header className="h-12 bg-gray-950 border-b border-gray-800 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 z-[60]">
+        <header className="h-12 bg-white dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 px-2 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 z-[60] transition-colors duration-150">
           <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <button
               type="button"
@@ -805,23 +848,23 @@ const App: React.FC = () => {
               <img
                 src={OOTO_LOGO_SRC}
                 alt="Ooto"
-                className="h-5 sm:h-6 w-auto object-contain brightness-0 invert opacity-95 group-hover:opacity-100 transition-opacity"
+                className="h-5 sm:h-6 w-auto object-contain brightness-0 dark:invert opacity-95 group-hover:opacity-100 transition-opacity"
               />
-              <div className="hidden sm:flex items-baseline gap-1.5 border-l border-gray-800 pl-2">
-                <span className="text-sm font-bold text-white tracking-tight">AuraNav</span>
-                <span className="text-xs text-gray-400">Baja California Sur</span>
+              <div className="hidden sm:flex items-baseline gap-1.5 border-l border-slate-200 dark:border-navy-800 pl-2">
+                <span className="text-sm font-bold text-slate-900 dark:text-white tracking-tight">AuraNav</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">Baja California Sur</span>
               </div>
             </button>
 
             {/* Marine / Land Switcher */}
-            <div className="flex bg-gray-900 border border-gray-800 rounded-lg p-0.5 text-[11px] sm:text-xs">
+            <div className="flex bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-lg p-0.5 text-[11px] sm:text-xs">
               <button
                 type="button"
                 onClick={() => setOperationMode('marine')}
                 className={`px-2 sm:px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
                   operationMode === 'marine'
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <i className="fas fa-ship mr-1"></i>
@@ -832,8 +875,8 @@ const App: React.FC = () => {
                 onClick={() => setOperationMode('land')}
                 className={`px-2 sm:px-2.5 py-1 rounded-md font-semibold transition-colors whitespace-nowrap ${
                   operationMode === 'land'
-                    ? 'bg-amber-600 text-white'
-                    : 'text-gray-400 hover:text-white'
+                    ? 'bg-amber-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <i className="fas fa-truck-pickup mr-1"></i>
@@ -848,30 +891,87 @@ const App: React.FC = () => {
               value={userRole}
               onChange={(e) => setUserRole(e.target.value as UserRole)}
               aria-label="Expedition Role"
-              className="hidden md:block bg-gray-900 border border-gray-800 rounded-md px-2 py-1 text-xs text-gray-200 focus:outline-none focus:border-cyan-500"
+              className="hidden md:block bg-slate-100 dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2 py-1 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:border-cyan-500"
             >
               <option value="captain">{t(language, 'roleCaptain')}</option>
               <option value="crew">{t(language, 'roleCrew')}</option>
               <option value="observer">{t(language, 'roleObserver')}</option>
             </select>
 
+            {/* Light / Dark Display Mode Toggle (shows "Light" on white, "Dark" on deep blue) */}
+            <button
+              type="button"
+              onClick={toggleThemeMode}
+              aria-pressed={themeMode === 'dark'}
+              aria-label={
+                themeMode === 'light'
+                  ? language === 'es'
+                    ? 'Modo de pantalla Light activo. Cambiar a modo Dark'
+                    : 'Light display mode active. Switch to Dark mode'
+                  : language === 'es'
+                    ? 'Modo de pantalla Dark activo. Cambiar a modo Light'
+                    : 'Dark display mode active. Switch to Light mode'
+              }
+              title={
+                themeMode === 'light'
+                  ? language === 'es'
+                    ? 'Modo Light activo — cambiar a Dark (azul profundo)'
+                    : 'Light mode active — switch to Dark (deep blue)'
+                  : language === 'es'
+                    ? 'Modo Dark activo — cambiar a Light (fondo blanco)'
+                    : 'Dark mode active — switch to Light (white background)'
+              }
+              className="px-2 sm:px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+            >
+              <i
+                className={`fas ${
+                  themeMode === 'light' ? 'fa-sun text-amber-500' : 'fa-moon text-cyan-300'
+                }`}
+              ></i>
+              <span>{themeMode === 'light' ? 'Light' : 'Dark'}</span>
+            </button>
+
             {/* EN / ES Toggle */}
             <button
               type="button"
               onClick={() => setLanguage((l) => (l === 'en' ? 'es' : 'en'))}
-              className="px-2 py-1 rounded-md bg-gray-900 hover:bg-gray-800 border border-gray-800 text-xs font-mono font-bold text-cyan-300"
+              className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-300 dark:border-navy-700 text-xs font-mono font-bold text-cyan-700 dark:text-cyan-300 transition-colors whitespace-nowrap shrink-0"
               title="Switch English / Español"
             >
               {language.toUpperCase()}
             </button>
 
-            <PWAInstallButton language={language} compact />
+            {/* Quick Start Help Guide "?" Trigger */}
+            <div className="relative group shrink-0">
+              <button
+                type="button"
+                onClick={() => toggleOverlayPanel('help')}
+                aria-pressed={isHelpGuideOpen}
+                aria-label={t(language, 'quickStartGuide')}
+                title={t(language, 'quickStartGuide')}
+                className={`w-7 h-7 rounded-md border text-xs font-bold flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                  isHelpGuideOpen
+                    ? 'bg-cyan-600 border-cyan-500 text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-navy-900 dark:hover:bg-navy-800 border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-100'
+                }`}
+              >
+                ?
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute top-full right-0 mt-1.5 z-[70] px-2.5 py-1 rounded-md bg-slate-900 dark:bg-white text-white dark:text-navy-950 text-[11px] font-semibold shadow-lg whitespace-nowrap"
+              >
+                {t(language, 'quickStartGuide')}
+              </span>
+            </div>
+
+            <PWAInstallButton compact />
           </div>
         </header>
 
         {/* Main Shell: Left Rail + Active View */}
         <div className="flex-grow flex min-h-0">
-          <aside className="w-14 sm:w-16 bg-gray-950 border-r border-gray-800 flex flex-col items-center py-2 sm:py-3 gap-1.5 sm:gap-2 z-[60] shrink-0 overflow-y-auto overflow-x-hidden">
+          <aside className="w-14 sm:w-16 bg-slate-50 dark:bg-navy-950 border-r border-slate-200 dark:border-navy-800 flex flex-col items-center py-2 sm:py-3 gap-1.5 sm:gap-2 z-[60] shrink-0 overflow-y-auto overflow-x-hidden transition-colors duration-150">
             <nav className="flex flex-col gap-1.5">
               <button
                 type="button"
@@ -879,8 +979,8 @@ const App: React.FC = () => {
                 aria-pressed={activeView === 'dashboard' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                   activeView === 'dashboard' && !hasOpenOverlay
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={t(language, 'dashboard')}
               >
@@ -892,8 +992,8 @@ const App: React.FC = () => {
                 aria-pressed={activeView === 'route' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                   activeView === 'route' && !hasOpenOverlay
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={t(language, 'routePlanner')}
               >
@@ -905,14 +1005,14 @@ const App: React.FC = () => {
                 aria-pressed={activeView === 'science' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg relative flex items-center justify-center transition-colors ${
                   activeView === 'science' && !hasOpenOverlay
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={t(language, 'citizenScience')}
               >
                 <i className="fas fa-binoculars"></i>
                 {pendingSyncCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-gray-950 font-mono text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 font-mono text-[10px] font-bold flex items-center justify-center">
                     {pendingSyncCount}
                   </span>
                 )}
@@ -923,8 +1023,8 @@ const App: React.FC = () => {
                 aria-pressed={activeView === 'safety' && !hasOpenOverlay}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                   activeView === 'safety' && !hasOpenOverlay
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={t(language, 'safetyBrm')}
               >
@@ -941,8 +1041,8 @@ const App: React.FC = () => {
                     aria-pressed={Boolean(mobWaypoint) || mobConfirmOpen}
                     className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                       mobWaypoint || mobConfirmOpen
-                        ? 'bg-red-600 text-white'
-                        : 'text-red-400 hover:bg-red-500/20'
+                        ? 'bg-red-600 text-white shadow-sm'
+                        : 'text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-500/20'
                     }`}
                     title={t(language, 'mob')}
                   >
@@ -954,8 +1054,8 @@ const App: React.FC = () => {
                     aria-pressed={anchorStatus.active || anchorModalOpen}
                     className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                       anchorStatus.active || anchorModalOpen
-                        ? 'bg-cyan-600/25 text-cyan-300 border border-cyan-500/50'
-                        : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                        ? 'bg-cyan-100 dark:bg-cyan-600/25 text-cyan-700 dark:text-cyan-300 border border-cyan-400 dark:border-cyan-500/50'
+                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                     }`}
                     title={t(language, 'anchorWatch')}
                   >
@@ -970,14 +1070,14 @@ const App: React.FC = () => {
                 aria-pressed={isAlertsPanelOpen}
                 className={`w-10 h-10 rounded-lg relative flex items-center justify-center transition-colors ${
                   isAlertsPanelOpen
-                    ? 'bg-red-600/90 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-red-600/90 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={t(language, 'alerts')}
               >
                 <i
                   className={`fas fa-bell ${
-                    unackedAlarmCount > 0 && !isAlertsPanelOpen ? 'text-amber-400 animate-bell-shake' : ''
+                    unackedAlarmCount > 0 && !isAlertsPanelOpen ? 'text-amber-500 dark:text-amber-400 animate-bell-shake' : ''
                   }`}
                 ></i>
                 {unackedAlarmCount > 0 && (
@@ -993,8 +1093,8 @@ const App: React.FC = () => {
                 aria-pressed={isNavLogOpen}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                   isNavLogOpen
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={t(language, 'navLog')}
               >
@@ -1007,8 +1107,8 @@ const App: React.FC = () => {
                 aria-pressed={isSettingsOpen}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                   isSettingsOpen
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={t(language, 'settings')}
               >
@@ -1021,8 +1121,8 @@ const App: React.FC = () => {
                 aria-pressed={isFeedbackOpen}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                   isFeedbackOpen
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={language === 'es' ? 'Enviar Comentarios / Reportar Error' : 'Feedback & Report Issue'}
               >
@@ -1035,8 +1135,8 @@ const App: React.FC = () => {
                 aria-pressed={legalModalTab !== null}
                 className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors ${
                   legalModalTab !== null
-                    ? 'bg-cyan-600 text-white'
-                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    ? 'bg-cyan-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/80 dark:hover:bg-navy-800 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title={language === 'es' ? 'Términos y Privacidad' : 'Terms & Privacy'}
               >
@@ -1045,7 +1145,7 @@ const App: React.FC = () => {
             </div>
           </aside>
 
-          <main className="flex-grow bg-gray-900 min-w-0 overflow-hidden">
+          <main className="flex-grow bg-white dark:bg-navy-900 min-w-0 overflow-hidden transition-colors duration-150">
             {activeView === 'dashboard' && <Dashboard />}
             {activeView === 'route' && <RoutePlanner />}
             {activeView === 'science' && <CitizenSciencePanel />}
@@ -1073,6 +1173,17 @@ const App: React.FC = () => {
           <FeedbackModal
             onClose={() => setIsFeedbackOpen(false)}
             onOpenLegal={openLegalTab}
+          />
+        )}
+        {isHelpGuideOpen && (
+          <QuickStartGuideModal
+            onClose={() => setIsHelpGuideOpen(false)}
+            onOpenLegal={openLegalTab}
+            onOpenFeedback={() => toggleOverlayPanel('feedback')}
+            onNavigateView={(view) => {
+              closeAllOverlays();
+              setActiveView(view);
+            }}
           />
         )}
         {legalModalTab && (
@@ -1103,17 +1214,17 @@ const App: React.FC = () => {
         {mobConfirmOpen && (
           <div
             onClick={() => setMobConfirmOpen(false)}
-            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="max-w-sm w-full max-h-full overflow-y-auto bg-gray-900 border border-red-500/60 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
+              className="max-w-sm w-full max-h-full overflow-y-auto bg-white dark:bg-navy-900 border border-red-300 dark:border-red-500/60 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
             >
-              <h3 className="text-sm sm:text-base font-bold text-red-400 flex items-center gap-2">
+              <h3 className="text-sm sm:text-base font-bold text-red-700 dark:text-red-400 flex items-center gap-2">
                 <i className="fas fa-life-ring"></i>
                 {language === 'es' ? '¿Activar Hombre al Agua (MOB)?' : 'Activate Man Overboard (MOB)?'}
               </h3>
-              <p className="text-xs text-gray-300">
+              <p className="text-xs text-slate-700 dark:text-slate-300">
                 {language === 'es'
                   ? 'Se marcará un punto prioritario en tu posición GPS actual con rumbo y distancia continuos.'
                   : 'This will drop a priority rescue waypoint at your current WGS-84 position with continuous bearing and range.'}
@@ -1122,7 +1233,7 @@ const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobConfirmOpen(false)}
-                  className="px-3.5 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200"
+                  className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
                   {language === 'es' ? 'Cancelar' : 'Cancel'}
                 </button>
@@ -1142,18 +1253,18 @@ const App: React.FC = () => {
         {anchorModalOpen && (
           <div
             onClick={() => setAnchorModalOpen(false)}
-            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
           >
             <form
               onClick={(e) => e.stopPropagation()}
               onSubmit={confirmAnchorWatch}
-              className="max-w-sm w-full max-h-full overflow-y-auto bg-gray-900 border border-cyan-500/50 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
+              className="max-w-sm w-full max-h-full overflow-y-auto bg-white dark:bg-navy-900 border border-cyan-300 dark:border-cyan-500/50 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
             >
-              <h3 className="text-base font-bold text-cyan-300 flex items-center gap-2">
+              <h3 className="text-base font-bold text-cyan-800 dark:text-cyan-300 flex items-center gap-2">
                 <i className="fas fa-anchor"></i>
                 {language === 'es' ? 'Configurar Vigía de Fondeo' : 'Set Anchor Watch Radius'}
               </h3>
-              <p className="text-xs text-gray-300">
+              <p className="text-xs text-slate-700 dark:text-slate-300">
                 {language === 'es'
                   ? 'Define el radio de borneo en metros alrededor de tu posición actual.'
                   : 'Enter your swing radius in meters around the current anchor position.'}
@@ -1165,15 +1276,15 @@ const App: React.FC = () => {
                   max={1000}
                   value={anchorRadiusInput}
                   onChange={(e) => setAnchorRadiusInput(e.target.value)}
-                  className="flex-1 bg-gray-950 border border-gray-700 rounded-md px-3 py-2 text-sm font-mono text-white"
+                  className="flex-1 bg-slate-50 dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-3 py-2 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 />
-                <span className="text-xs text-gray-400 font-mono">meters</span>
+                <span className="text-xs text-slate-600 dark:text-slate-400 font-mono">meters</span>
               </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setAnchorModalOpen(false)}
-                  className="px-3.5 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200"
+                  className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
                 >
                   {language === 'es' ? 'Cancelar' : 'Cancel'}
                 </button>

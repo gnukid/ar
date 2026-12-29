@@ -16,7 +16,8 @@ const rand = (s: number) => {
 const MapLayers: React.FC<MapLayersProps> = ({ view, mapSize, latLonToScreen }) => {
     const navData = useContext(NavigationContext);
     if (!navData) return null;
-    const { visualOptions, weather } = navData;
+    const { visualOptions, themeMode } = navData;
+    const isLight = themeMode === 'light';
 
     const gridLines = useMemo(() => {
         if (!visualOptions.showGrid || !mapSize.width || !mapSize.height || !view.zoom) return null;
@@ -76,9 +77,9 @@ const MapLayers: React.FC<MapLayersProps> = ({ view, mapSize, latLonToScreen }) 
                 <circle key={i} cx={pos.x} cy={pos.y} r={radius} fill="#1e40af" stroke="#1d4ed8" strokeWidth="1" strokeOpacity="0.3" />
             );
         }
-        return <g opacity="0.5">{contours}</g>;
+        return <g opacity={isLight ? "0.2" : "0.5"}>{contours}</g>;
 
-    }, [visualOptions.showTopography, view.center, view.zoom, mapSize.width, latLonToScreen]);
+    }, [visualOptions.showTopography, view.center, view.zoom, mapSize.width, latLonToScreen, isLight]);
 
     // Generative depth contours
     const depthContours = useMemo(() => {
@@ -86,7 +87,7 @@ const MapLayers: React.FC<MapLayersProps> = ({ view, mapSize, latLonToScreen }) 
         const seed = Math.floor(view.center.lat * 100) + Math.floor(view.center.lon * 100);
 
         const paths = [];
-        const colors = ["#0ea5e9", "#0284c7", "#0369a1"]; // 10m, 20m, 50m
+        const colors = isLight ? ["#0284c7", "#0369a1", "#075985"] : ["#0ea5e9", "#0284c7", "#0369a1"]; // 10m, 20m, 50m
 
         for(let c = 0; c < colors.length; c++) {
             let pathData = "";
@@ -109,26 +110,26 @@ const MapLayers: React.FC<MapLayersProps> = ({ view, mapSize, latLonToScreen }) 
                 }
             }
             paths.push(
-                <path key={c} d={pathData} fill="none" stroke={colors[c]} strokeWidth="2" opacity="0.4" />
+                <path key={c} d={pathData} fill="none" stroke={colors[c]} strokeWidth="2" opacity={isLight ? "0.35" : "0.4"} />
             );
         }
         return <g>{paths}</g>;
 
-    }, [visualOptions.showDepthContours, view.center, view.zoom, mapSize.width, latLonToScreen]);
+    }, [visualOptions.showDepthContours, view.center, view.zoom, mapSize.width, latLonToScreen, isLight]);
 
 
     return (
         <g className="pointer-events-none">
             {/* Sea Surface Effect */}
             {visualOptions.showSurface && (
-                <rect width="100%" height="100%" fill="#0c2a4c" opacity="0.3" />
+                <rect width="100%" height="100%" fill={isLight ? "#e0f2fe" : "#0c2a4c"} opacity={isLight ? "0.45" : "0.3"} />
             )}
             {topography}
             {depthContours}
             {gridLines && (
                 <g className="grid">
-                    {gridLines.horizontal.map((line, i) => <line key={`h-${i}`} x1="0" y1={line.y} x2={mapSize.width} y2={line.y} stroke="rgba(0, 150, 255, 0.1)" strokeWidth="1" />)}
-                    {gridLines.vertical.map((line, i) => <line key={`v-${i}`} x1={line.x} y1="0" x2={line.x} y2={mapSize.height} stroke="rgba(0, 150, 255, 0.1)" strokeWidth="1" />)}
+                    {gridLines.horizontal.map((line, i) => <line key={`h-${i}`} x1="0" y1={line.y} x2={mapSize.width} y2={line.y} stroke={isLight ? "rgba(15, 23, 42, 0.12)" : "rgba(56, 189, 248, 0.14)"} strokeWidth="1" />)}
+                    {gridLines.vertical.map((line, i) => <line key={`v-${i}`} x1={line.x} y1="0" x2={line.x} y2={mapSize.height} stroke={isLight ? "rgba(15, 23, 42, 0.12)" : "rgba(56, 189, 248, 0.14)"} strokeWidth="1" />)}
                 </g>
             )}
         </g>

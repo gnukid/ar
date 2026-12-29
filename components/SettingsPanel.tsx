@@ -18,8 +18,8 @@ const NumberInput: React.FC<{
   max: number;
   step: number;
 }> = ({ label, value, unit, onChange, min, max, step }) => (
-  <div className="flex justify-between items-center px-3 py-2.5 bg-gray-950/70 border border-gray-800 rounded-lg">
-    <label className="text-xs font-semibold text-gray-200">{label}</label>
+  <div className="flex justify-between items-center px-3 py-2.5 bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg">
+    <label className="text-xs font-semibold text-slate-800 dark:text-slate-200">{label}</label>
     <div className="flex items-center">
       <input
         type="number"
@@ -31,9 +31,9 @@ const NumberInput: React.FC<{
         min={min}
         max={max}
         step={step}
-        className="w-20 bg-gray-900 text-white text-right font-mono text-xs rounded-md border border-gray-700 px-2 py-1"
+        className="w-20 bg-white dark:bg-navy-900 text-slate-900 dark:text-white text-right font-mono text-xs rounded-md border border-slate-300 dark:border-navy-700 px-2 py-1"
       />
-      <span className="ml-2 text-xs text-gray-400 font-mono">{unit}</span>
+      <span className="ml-2 text-xs text-slate-600 dark:text-slate-400 font-mono">{unit}</span>
     </div>
   </div>
 );
@@ -43,17 +43,17 @@ const Toggle: React.FC<{
   checked: boolean;
   onChange: (checked: boolean) => void;
 }> = ({ label, checked, onChange }) => (
-  <div className="flex justify-between items-center px-3 py-2.5 bg-gray-950/70 border border-gray-800 rounded-lg">
-    <label className="text-xs font-semibold text-gray-200">{label}</label>
+  <div className="flex justify-between items-center px-3 py-2.5 bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg">
+    <label className="text-xs font-semibold text-slate-800 dark:text-slate-200">{label}</label>
     <button
       type="button"
       onClick={() => onChange(!checked)}
       className={`relative inline-flex items-center h-6 rounded-full w-11 transition-colors ${
-        checked ? 'bg-cyan-600' : 'bg-gray-700'
+        checked ? 'bg-cyan-600' : 'bg-slate-300 dark:bg-navy-700'
       }`}
     >
       <span
-        className={`inline-block w-4 h-4 transform bg-white rounded-full transition-transform ${
+        className={`inline-block w-4 h-4 transform bg-white rounded-full shadow-sm transition-transform ${
           checked ? 'translate-x-6' : 'translate-x-1'
         }`}
       />
@@ -76,6 +76,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     setUserRole,
     language,
     setLanguage,
+    themeMode,
+    setThemeMode,
     gpsSource,
     setGpsSource,
     visualOptions,
@@ -90,79 +92,130 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-lg max-h-full overflow-hidden flex flex-col"
+        className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl w-full max-w-lg max-h-full overflow-hidden flex flex-col text-slate-900 dark:text-slate-100"
       >
-        <header className="flex justify-between items-center p-3.5 sm:p-4 border-b border-gray-800 shrink-0">
-          <h2 className="text-sm sm:text-lg font-bold text-cyan-300 truncate">
+        <header className="flex justify-between items-center p-3.5 sm:p-4 border-b border-slate-200 dark:border-navy-800 shrink-0">
+          <h2 className="text-sm sm:text-lg font-bold text-cyan-700 dark:text-cyan-300 truncate">
             <i className="fas fa-cog mr-2"></i>
             {isEs ? 'Configuración de Campo' : 'Field & Navigation Settings'}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white text-2xl leading-none shrink-0"
+            className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-2xl leading-none shrink-0"
           >
             &times;
           </button>
         </header>
 
         <div className="p-3.5 sm:p-4 space-y-4 sm:space-y-5 flex-1 min-h-0 overflow-y-auto">
+          {/* Display Mode (Light / Dark) */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+              {isEs ? 'Modo de Pantalla' : 'Display Mode'}
+            </h3>
+            <div className="flex items-center justify-between gap-3 px-3 py-2.5 bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg">
+              <div>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  {themeMode === 'light'
+                    ? isEs
+                      ? 'Fondo Blanco — Lectura Diurna'
+                      : 'White Background — Daylight'
+                    : isEs
+                      ? 'Fondo Azul Profundo — Nocturno'
+                      : 'Deep Blue Background — Night'}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {isEs
+                    ? 'Alterna entre visualización Light y Dark en toda la app.'
+                    : 'Switch between Light and Dark readability across the app.'}
+                </p>
+              </div>
+              <div className="flex items-center bg-slate-200/80 dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md p-0.5 text-xs shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setThemeMode('light')}
+                  className={`px-2.5 py-1 rounded font-semibold transition-colors flex items-center gap-1.5 ${
+                    themeMode === 'light'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <i className="fas fa-sun text-amber-500"></i>
+                  <span>Light</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setThemeMode('dark')}
+                  className={`px-2.5 py-1 rounded font-semibold transition-colors flex items-center gap-1.5 ${
+                    themeMode === 'dark'
+                      ? 'bg-navy-800 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <i className="fas fa-moon text-cyan-500 dark:text-cyan-300"></i>
+                  <span>Dark</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* Expedition Profile */}
           <div className="space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
               {isEs ? 'Perfil de Operación' : 'Expedition Profile'}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <label className="bg-gray-950/70 border border-gray-800 rounded-lg p-2.5">
-                <span className="block text-[11px] text-gray-400 mb-1">
+              <label className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+                <span className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                   {isEs ? 'Modo' : 'Mode'}
                 </span>
                 <select
                   value={operationMode}
                   onChange={(e) => setOperationMode(e.target.value as OperationMode)}
-                  className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white"
+                  className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 text-slate-900 dark:text-white"
                 >
                   <option value="marine">{isEs ? 'Marino (Embarcación)' : 'Marine Vessel'}</option>
                   <option value="land">{isEs ? 'Terrestre (Vehículo)' : 'Land Vehicle'}</option>
                 </select>
               </label>
-              <label className="bg-gray-950/70 border border-gray-800 rounded-lg p-2.5">
-                <span className="block text-[11px] text-gray-400 mb-1">
+              <label className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+                <span className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                   {isEs ? 'Rol' : 'Role'}
                 </span>
                 <select
                   value={userRole}
                   onChange={(e) => setUserRole(e.target.value as UserRole)}
-                  className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white"
+                  className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 text-slate-900 dark:text-white"
                 >
                   <option value="captain">{isEs ? 'Capitán / Conductor' : 'Captain / Driver'}</option>
                   <option value="crew">{isEs ? 'Tripulación / Guía' : 'Crew / Guide'}</option>
                   <option value="observer">{isEs ? 'Observador Ciencia Ciudadana' : 'Citizen Science Observer'}</option>
                 </select>
               </label>
-              <label className="bg-gray-950/70 border border-gray-800 rounded-lg p-2.5">
-                <span className="block text-[11px] text-gray-400 mb-1">
+              <label className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+                <span className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">
                   {isEs ? 'Idioma' : 'Language'}
                 </span>
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value as Language)}
-                  className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white"
+                  className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 text-slate-900 dark:text-white"
                 >
                   <option value="en">English</option>
                   <option value="es">Español (Baja Sur)</option>
                 </select>
               </label>
-              <label className="bg-gray-950/70 border border-gray-800 rounded-lg p-2.5">
-                <span className="block text-[11px] text-gray-400 mb-1">GPS Source</span>
+              <label className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+                <span className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1">GPS Source</span>
                 <select
                   value={gpsSource}
                   onChange={(e) => setGpsSource(e.target.value as 'live' | 'simulation')}
-                  className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 text-white"
+                  className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 text-slate-900 dark:text-white"
                 >
                   <option value="live">{isEs ? 'GPS Real del Dispositivo' : 'Live Device GPS'}</option>
                   <option value="simulation">{isEs ? 'Simulación Baja Sur' : 'Demo Simulation'}</option>
@@ -173,7 +226,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
           {/* Map & Field Layers */}
           <div className="space-y-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
               {isEs ? 'Capas del Mapa y Carta' : 'Map & Field Layers'}
             </h3>
             <Toggle
@@ -221,7 +274,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
           {/* Safety Alarms */}
           <div className="space-y-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
               {isEs ? 'Umbrales de Alerta' : 'Safety & Geofence Alarms'}
             </h3>
             <Toggle
@@ -259,24 +312,27 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </div>
 
           {/* Install & Onboarding */}
-          <div className="pt-2 border-t border-gray-800 flex flex-wrap items-center justify-between gap-2">
-            <PWAInstallButton language={language} />
+          <div className="pt-2 border-t border-slate-200 dark:border-navy-800 flex flex-wrap items-center justify-between gap-2">
+            <PWAInstallButton
+              label={isEs ? 'Instalar App' : 'Install App'}
+              iosLabel={isEs ? 'Instalar en iOS' : 'Install on iOS'}
+            />
             <button
               type="button"
               onClick={() => {
                 onClose();
                 openOnboarding();
               }}
-              className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200"
+              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
             >
-              <i className="fas fa-magic mr-1.5 text-cyan-400"></i>
+              <i className="fas fa-magic mr-1.5 text-cyan-600 dark:text-cyan-400"></i>
               {isEs ? 'Asistente de Inicio' : 'Re-run Quick Setup'}
             </button>
           </div>
 
           {/* Support, Feedback & Legal */}
-          <div className="pt-3 border-t border-gray-800 space-y-2.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+          <div className="pt-3 border-t border-slate-200 dark:border-navy-800 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
               {isEs ? 'Soporte y Documentación Legal' : 'Support, Feedback & Legal'}
             </h3>
             <div className="flex flex-wrap gap-2">
@@ -284,7 +340,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <button
                   type="button"
                   onClick={onOpenFeedback}
-                  className="px-3 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/50 text-xs font-semibold text-cyan-200"
+                  className="px-3 py-1.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-600/20 dark:hover:bg-cyan-600/30 border border-cyan-300 dark:border-cyan-500/50 text-xs font-semibold text-cyan-800 dark:text-cyan-200"
                 >
                   <i className="fas fa-comment-dots mr-1.5"></i>
                   {isEs ? 'Enviar Comentarios / Reportar Error' : 'Feedback / Report Issue'}
@@ -295,27 +351,27 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenLegal('privacy')}
-                    className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200"
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
                   >
-                    <i className="fas fa-user-shield mr-1.5 text-cyan-400"></i>
+                    <i className="fas fa-user-shield mr-1.5 text-cyan-600 dark:text-cyan-400"></i>
                     {isEs ? 'Política de Privacidad' : 'Privacy Policy'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenLegal('terms')}
-                    className="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200"
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
                   >
-                    <i className="fas fa-file-contract mr-1.5 text-cyan-400"></i>
+                    <i className="fas fa-file-contract mr-1.5 text-cyan-600 dark:text-cyan-400"></i>
                     {isEs ? 'Términos de Servicio' : 'Terms of Service'}
                   </button>
                 </>
               )}
             </div>
-            <div className="flex items-center justify-between pt-1 text-[11px] text-gray-500">
+            <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400">
               <img
                 src="/assets/aistudio/Ooto_Wavelt_Logo-removebg-youtube_b7c44a62.png"
                 alt="Ooto"
-                className="h-4 w-auto object-contain brightness-0 invert opacity-70"
+                className="h-4 w-auto object-contain brightness-0 dark:invert opacity-80"
               />
               <span>ootoout@gmail.com</span>
             </div>

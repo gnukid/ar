@@ -52,24 +52,24 @@ const ContextMenu: React.FC<{
   onLogSightingHere: () => void;
 }> = ({ x, y, canAddWaypoint, isEs, onAddWaypoint, onLogSightingHere }) => (
   <div
-    className="fixed z-50 bg-gray-900 border border-gray-700 rounded-lg shadow-2xl overflow-hidden min-w-[185px]"
+    className="fixed z-50 bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-lg shadow-2xl overflow-hidden min-w-[185px]"
     style={{ top: Math.min(y, window.innerHeight - 110), left: Math.min(x, window.innerWidth - 200) }}
   >
     <button
       type="button"
       onClick={onLogSightingHere}
-      className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-cyan-600 transition-colors"
+      className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-900 dark:text-white hover:bg-cyan-600 hover:text-white transition-colors"
     >
-      <i className="fas fa-binoculars mr-2 text-cyan-300"></i>
+      <i className="fas fa-binoculars mr-2 text-cyan-600 dark:text-cyan-300"></i>
       {isEs ? 'Registrar Avistamiento Aquí' : 'Log Sighting Here'}
     </button>
     {canAddWaypoint && (
       <button
         type="button"
         onClick={onAddWaypoint}
-        className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-gray-200 hover:bg-gray-800 border-t border-gray-800 transition-colors"
+        className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-navy-800 border-t border-slate-200 dark:border-navy-800 transition-colors"
       >
-        <i className="fas fa-plus-circle mr-2 text-fuchsia-400"></i>
+        <i className="fas fa-plus-circle mr-2 text-fuchsia-600 dark:text-fuchsia-400"></i>
         {isEs ? 'Agregar Punto de Ruta' : 'Add Waypoint Here'}
       </button>
     )}
@@ -332,6 +332,7 @@ const Dashboard: React.FC = () => {
     gpsSource,
     setGpsSource,
     language,
+    themeMode,
     isOnline,
     ownShip,
     aisTargets,
@@ -355,6 +356,7 @@ const Dashboard: React.FC = () => {
 
   const isEs = language === 'es';
   const isLand = operationMode === 'land';
+  const isLight = themeMode === 'light';
 
   // Default map type gently when switching Marine <-> Land
   useEffect(() => {
@@ -546,14 +548,14 @@ const Dashboard: React.FC = () => {
   return (
     <div className="flex-grow flex flex-col md:flex-row h-full overflow-hidden">
       <div
-        className="flex-grow relative bg-gray-950 min-h-[280px]"
+        className="flex-grow relative bg-slate-100 dark:bg-navy-950 min-h-[280px]"
         onContextMenu={handleContextMenu}
         onClick={() => {
           setContextMenu(null);
           setIsMapOptionsOpen(false);
         }}
       >
-        <div ref={mapContainerRef} className="w-full h-full bg-slate-950 overflow-hidden relative">
+        <div ref={mapContainerRef} className="w-full h-full bg-white dark:bg-navy-950 overflow-hidden relative">
           {visualOptions.showMaps ? (
             <>
               <MarineGoogleMap
@@ -648,7 +650,7 @@ const Dashboard: React.FC = () => {
                           x={c.x}
                           y={c.y}
                           textAnchor="middle"
-                          fill="#6ee7b7"
+                          fill={isLight ? '#047857' : '#6ee7b7'}
                           fontSize="10"
                           fontWeight="600"
                         >
@@ -784,9 +786,9 @@ const Dashboard: React.FC = () => {
 
         {/* Top-Left: Compact GPS Fix HUD & Active Protected Area Alert */}
         <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 z-20 flex flex-col gap-2 max-w-[calc(100%-108px)] sm:max-w-[320px] pointer-events-none">
-          <div className="pointer-events-auto bg-gray-950/85 backdrop-blur-md border border-gray-800 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs shadow-lg">
+          <div className="pointer-events-auto bg-white/95 dark:bg-navy-950/90 backdrop-blur-md border border-slate-300 dark:border-navy-700 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs shadow-lg">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-cyan-300 font-semibold tabular-nums">
+              <span className="font-mono text-cyan-800 dark:text-cyan-300 font-semibold tabular-nums">
                 {ownShip.lat.toFixed(5)}, {ownShip.lon.toFixed(5)}
               </span>
               <button
@@ -797,8 +799,8 @@ const Dashboard: React.FC = () => {
                 }}
                 className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide border transition-colors ${
                   gpsSource === 'live'
-                    ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-300'
-                    : 'bg-gray-900 border-gray-700 text-amber-300'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/90 border-emerald-400 dark:border-emerald-500/60 text-emerald-800 dark:text-emerald-300'
+                    : 'bg-amber-50 dark:bg-navy-900 border-amber-300 dark:border-navy-700 text-amber-800 dark:text-amber-300'
                 }`}
                 title="Switch between Live Device GPS and Demo Simulation"
               >
@@ -811,7 +813,7 @@ const Dashboard: React.FC = () => {
                     : 'Demo Sim'}
               </button>
             </div>
-            <p className="text-[11px] text-gray-400 font-mono mt-0.5 tabular-nums">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 font-mono mt-0.5 tabular-nums">
               WGS-84 ·{' '}
               {ownShip.accuracy != null
                 ? `±${Math.round(ownShip.accuracy)}m`
@@ -821,7 +823,7 @@ const Dashboard: React.FC = () => {
               · {fixAgeSec}s
             </p>
             {ownShip.gpsError && gpsSource === 'live' && (
-              <p className="text-[11px] text-amber-300 mt-1 leading-tight">{ownShip.gpsError}</p>
+              <p className="text-[11px] text-amber-700 dark:text-amber-300 mt-1 leading-tight">{ownShip.gpsError}</p>
             )}
           </div>
 
@@ -849,11 +851,11 @@ const Dashboard: React.FC = () => {
                     dismissProtectedZone(activeZone.id);
                   }
                 }}
-                className="pointer-events-auto cursor-pointer bg-emerald-950/95 backdrop-blur-md border border-emerald-500/60 rounded-lg px-3 py-2.5 text-xs shadow-xl active:opacity-80"
+                className="pointer-events-auto cursor-pointer bg-emerald-50/95 dark:bg-emerald-950/95 backdrop-blur-md border border-emerald-400 dark:border-emerald-500/60 rounded-lg px-3 py-2.5 text-xs shadow-xl active:opacity-80"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className="font-bold text-emerald-200 flex items-center gap-1.5 leading-snug">
-                    <i className="fas fa-shield-alt text-emerald-400 shrink-0"></i>
+                  <p className="font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5 leading-snug">
+                    <i className="fas fa-shield-alt text-emerald-600 dark:text-emerald-400 shrink-0"></i>
                     <span>{zoneName}</span>
                   </p>
                   <button
@@ -863,14 +865,14 @@ const Dashboard: React.FC = () => {
                       dismissProtectedZone(activeZone.id);
                     }}
                     aria-label={isEs ? 'Cerrar aviso de área protegida' : 'Dismiss protected area alert'}
-                    className="text-emerald-300/80 hover:text-white p-1 -mt-1 -mr-1 rounded transition-colors shrink-0"
+                    className="text-emerald-700 hover:text-emerald-950 dark:text-emerald-300/80 dark:hover:text-white p-1 -mt-1 -mr-1 rounded transition-colors shrink-0"
                   >
                     <i className="fas fa-times"></i>
                   </button>
                 </div>
-                <p className="text-[11px] text-emerald-100/90 mt-1 leading-snug">{zoneRules}</p>
+                <p className="text-[11px] text-emerald-900/90 dark:text-emerald-100/90 mt-1 leading-snug">{zoneRules}</p>
                 <div className="mt-2 flex items-center justify-between gap-2">
-                  <span className="text-[10px] text-emerald-300/80">
+                  <span className="text-[10px] text-emerald-700 dark:text-emerald-300/80">
                     {isEs ? 'Toca para cerrar' : 'Tap anywhere to dismiss'}
                   </span>
                   <button
@@ -890,7 +892,7 @@ const Dashboard: React.FC = () => {
           })()}
 
           {mobWaypoint && mobInfo && !isLand && (
-            <div className="pointer-events-auto bg-red-700/90 text-white p-3 rounded-lg shadow-lg border border-red-400">
+            <div className="pointer-events-auto bg-red-700/95 text-white p-3 rounded-lg shadow-lg border border-red-400">
               <div className="flex justify-between items-center mb-1">
                 <h3 className="font-bold text-sm">
                   <i className="fas fa-life-ring mr-1.5"></i>MAN OVERBOARD
@@ -921,8 +923,8 @@ const Dashboard: React.FC = () => {
               title={isEs ? 'Mostrar / ocultar opciones de mapa' : 'Show / hide map options'}
               className={`h-10 px-3 rounded-lg text-xs font-semibold border shadow-lg backdrop-blur-md transition-colors flex items-center gap-1.5 ${
                 isMapOptionsOpen
-                  ? 'bg-cyan-600 border-cyan-400 text-white'
-                  : 'bg-gray-950/90 border-gray-700 text-gray-100 hover:bg-gray-800'
+                  ? 'bg-cyan-600 border-cyan-500 text-white'
+                  : 'bg-white/95 dark:bg-navy-950/90 border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-navy-800'
               }`}
             >
               <i className={`fas ${isMapOptionsOpen ? 'fa-times' : 'fa-layer-group'}`}></i>
@@ -947,8 +949,8 @@ const Dashboard: React.FC = () => {
               }
               className={`h-10 px-3 rounded-lg text-xs font-semibold border shadow-lg backdrop-blur-md transition-colors flex items-center gap-1.5 ${
                 isDataPanelOpen
-                  ? 'bg-gray-800/95 border-cyan-500/60 text-cyan-300'
-                  : 'bg-gray-950/90 border-gray-700 text-gray-100 hover:bg-gray-800'
+                  ? 'bg-cyan-50/95 dark:bg-navy-800/95 border-cyan-500/70 text-cyan-800 dark:text-cyan-300'
+                  : 'bg-white/95 dark:bg-navy-950/90 border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-navy-800'
               }`}
             >
               <i className={`fas ${isDataPanelOpen ? 'fa-chevron-right' : 'fa-sliders-h'}`}></i>
@@ -959,16 +961,16 @@ const Dashboard: React.FC = () => {
           </div>
 
           {isMapOptionsOpen && (
-            <div className="w-[240px] max-w-[calc(100vw-76px)] max-h-[72dvh] overflow-y-auto bg-gray-950/95 backdrop-blur-md border border-gray-700/90 rounded-xl p-3 shadow-2xl text-xs space-y-3">
-              <div className="flex items-center justify-between border-b border-gray-800 pb-2">
-                <span className="font-bold text-gray-100 flex items-center gap-1.5">
-                  <i className="fas fa-map text-cyan-400"></i>
+            <div className="w-[240px] max-w-[calc(100vw-76px)] max-h-[72dvh] overflow-y-auto bg-white/98 dark:bg-navy-950/95 backdrop-blur-md border border-slate-300 dark:border-navy-700 rounded-xl p-3 shadow-2xl text-xs space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-navy-800 pb-2">
+                <span className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <i className="fas fa-map text-cyan-600 dark:text-cyan-400"></i>
                   {isEs ? 'Opciones del Mapa' : 'Map Options'}
                 </span>
                 <button
                   type="button"
                   onClick={() => setIsMapOptionsOpen(false)}
-                  className="text-gray-400 hover:text-white p-1 -mr-1"
+                  className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white p-1 -mr-1"
                   aria-label={isEs ? 'Cerrar' : 'Close'}
                 >
                   <i className="fas fa-times"></i>
@@ -977,7 +979,7 @@ const Dashboard: React.FC = () => {
 
               {/* Base Map Source */}
               <div className="space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {isEs ? 'Mapa Base' : 'Base Map'}
                 </p>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -986,8 +988,8 @@ const Dashboard: React.FC = () => {
                     onClick={() => setVisualOptions((v) => ({ ...v, showMaps: true }))}
                     className={`px-2.5 py-1.5 rounded-md font-semibold border transition-colors ${
                       visualOptions.showMaps
-                        ? 'bg-cyan-600 border-cyan-400 text-white'
-                        : 'bg-gray-900 border-gray-700 text-gray-300 hover:bg-gray-800'
+                        ? 'bg-cyan-600 border-cyan-500 text-white'
+                        : 'bg-slate-100 dark:bg-navy-900 border-slate-300 dark:border-navy-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-navy-800'
                     }`}
                   >
                     {isEs ? 'Google Maps' : 'Google Maps'}
@@ -997,8 +999,8 @@ const Dashboard: React.FC = () => {
                     onClick={() => setVisualOptions((v) => ({ ...v, showMaps: false }))}
                     className={`px-2.5 py-1.5 rounded-md font-semibold border transition-colors ${
                       !visualOptions.showMaps
-                        ? 'bg-cyan-600 border-cyan-400 text-white'
-                        : 'bg-gray-900 border-gray-700 text-gray-300 hover:bg-gray-800'
+                        ? 'bg-cyan-600 border-cyan-500 text-white'
+                        : 'bg-slate-100 dark:bg-navy-900 border-slate-300 dark:border-navy-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-navy-800'
                     }`}
                   >
                     {isEs ? 'Carta Offline' : 'Offline Chart'}
@@ -1009,7 +1011,7 @@ const Dashboard: React.FC = () => {
               {/* Google Map Type */}
               {visualOptions.showMaps && (
                 <div className="space-y-1.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {isEs ? 'Estilo de Mapa' : 'Map Style'}
                   </p>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -1021,8 +1023,8 @@ const Dashboard: React.FC = () => {
                           onClick={() => setMapTypeId(type)}
                           className={`px-2.5 py-1.5 rounded-md capitalize border transition-colors ${
                             mapTypeId === type
-                              ? 'bg-cyan-600/90 border-cyan-400 text-white font-semibold'
-                              : 'bg-gray-900 border-gray-700 text-gray-300 hover:bg-gray-800'
+                              ? 'bg-cyan-600 border-cyan-500 text-white font-semibold'
+                              : 'bg-slate-100 dark:bg-navy-900 border-slate-300 dark:border-navy-700 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-navy-800'
                           }`}
                         >
                           {type === 'roadmap' ? (isEs ? 'Mapa' : 'Map') : type}
@@ -1034,8 +1036,8 @@ const Dashboard: React.FC = () => {
               )}
 
               {/* Offline Regions, Local Chart Import & Google Maps App Handoff */}
-              <div className="space-y-1.5 pt-1 border-t border-gray-800">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+              <div className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-navy-800">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {isEs ? 'Uso en Campo / Sin Wi-Fi' : 'Field / Offline Maps'}
                 </p>
                 <button
@@ -1044,15 +1046,15 @@ const Dashboard: React.FC = () => {
                     setIsMapOptionsOpen(false);
                     setIsOfflineModalOpen(true);
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md bg-cyan-950/70 hover:bg-cyan-900/80 border border-cyan-500/50 text-cyan-100 font-semibold transition-colors"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/70 dark:hover:bg-cyan-900/80 border border-cyan-300 dark:border-cyan-500/50 text-cyan-900 dark:text-cyan-100 font-semibold transition-colors"
                 >
                   <span className="flex items-center gap-2">
-                    <i className="fas fa-cloud-download-alt text-cyan-400"></i>
+                    <i className="fas fa-cloud-download-alt text-cyan-600 dark:text-cyan-400"></i>
                     <span>
                       {isEs ? 'Regiones y Cartas Offline' : 'Offline Regions & Charts'}
                     </span>
                   </span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-950 text-cyan-300">
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-navy-950 border border-cyan-200 dark:border-navy-700 text-cyan-800 dark:text-cyan-300">
                     {savedOfflineRegionsCount + customOverlays.length}
                   </span>
                 </button>
@@ -1063,8 +1065,8 @@ const Dashboard: React.FC = () => {
                     onClick={() => setShowOfflineSeamark((prev) => !prev)}
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md border transition-colors ${
                       showOfflineSeamark
-                        ? 'bg-cyan-950/60 border-cyan-500/50 text-cyan-200'
-                        : 'bg-gray-900 border-gray-800 text-gray-400 hover:text-gray-200'
+                        ? 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-300 dark:border-cyan-500/50 text-cyan-900 dark:text-cyan-200'
+                        : 'bg-slate-100 dark:bg-navy-900 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     <span className="flex items-center gap-2">
@@ -1073,7 +1075,7 @@ const Dashboard: React.FC = () => {
                     </span>
                     <span
                       className={`text-[10px] font-bold uppercase ${
-                        showOfflineSeamark ? 'text-cyan-400' : 'text-gray-500'
+                        showOfflineSeamark ? 'text-cyan-700 dark:text-cyan-400' : 'text-slate-500'
                       }`}
                     >
                       {showOfflineSeamark ? (isEs ? 'Sí' : 'On') : isEs ? 'No' : 'Off'}
@@ -1085,21 +1087,21 @@ const Dashboard: React.FC = () => {
                   href={buildGoogleMapsHandoffUrl(ownShip.lat, ownShip.lon)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-200 font-semibold transition-colors"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-200 font-semibold transition-colors"
                 >
                   <span className="flex items-center gap-2">
-                    <i className="fas fa-map-pin text-amber-400 w-3.5 text-center"></i>
+                    <i className="fas fa-map-pin text-amber-600 dark:text-amber-400 w-3.5 text-center"></i>
                     <span>
                       {isEs ? 'Abrir en App Google Maps' : 'Open in Google Maps App'}
                     </span>
                   </span>
-                  <i className="fas fa-external-link-alt text-[10px] text-gray-400"></i>
+                  <i className="fas fa-external-link-alt text-[10px] text-slate-500 dark:text-slate-400"></i>
                 </a>
               </div>
 
               {/* Map Layers */}
               <div className="space-y-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {isEs ? 'Capas' : 'Layers'}
                 </p>
                 <div className="space-y-1">
@@ -1142,8 +1144,8 @@ const Dashboard: React.FC = () => {
                         }
                         className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md border transition-colors ${
                           enabled
-                            ? 'bg-cyan-950/60 border-cyan-500/50 text-cyan-200'
-                            : 'bg-gray-900 border-gray-800 text-gray-400 hover:text-gray-200'
+                            ? 'bg-cyan-50 dark:bg-cyan-950/60 border-cyan-300 dark:border-cyan-500/50 text-cyan-900 dark:text-cyan-200'
+                            : 'bg-slate-100 dark:bg-navy-900 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                         }`}
                       >
                         <span className="flex items-center gap-2">
@@ -1152,7 +1154,7 @@ const Dashboard: React.FC = () => {
                         </span>
                         <span
                           className={`text-[10px] font-bold uppercase ${
-                            enabled ? 'text-cyan-400' : 'text-gray-500'
+                            enabled ? 'text-cyan-700 dark:text-cyan-400' : 'text-slate-500'
                           }`}
                         >
                           {enabled ? (isEs ? 'Sí' : 'On') : isEs ? 'No' : 'Off'}
@@ -1193,10 +1195,10 @@ const Dashboard: React.FC = () => {
             className={`px-2.5 sm:px-3 py-2 rounded-lg text-xs font-bold shadow-xl border flex items-center gap-1.5 transition-colors ${
               activeTrack
                 ? 'bg-red-600 hover:bg-red-500 border-red-400 text-white'
-                : 'bg-gray-950/85 hover:bg-gray-800 border-gray-700 text-gray-200'
+                : 'bg-white/95 hover:bg-slate-100 dark:bg-navy-950/90 dark:hover:bg-navy-800 border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-100'
             }`}
           >
-            <i className={`fas ${activeTrack ? 'fa-stop' : 'fa-circle text-red-400'}`}></i>
+            <i className={`fas ${activeTrack ? 'fa-stop' : 'fa-circle text-red-500 dark:text-red-400'}`}></i>
             <span>
               {activeTrack
                 ? `${isEs ? 'Detener' : 'Stop'} (${activeTrack.points.length})`
@@ -1212,8 +1214,10 @@ const Dashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsFollowing((f) => !f)}
-            className={`bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg transition-colors ${
-              isFollowing ? 'text-cyan-400 border-cyan-500/60' : ''
+            className={`bg-white/95 dark:bg-navy-950/90 hover:bg-slate-100 dark:hover:bg-navy-800 border rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg transition-colors ${
+              isFollowing
+                ? 'text-cyan-700 dark:text-cyan-400 border-cyan-500'
+                : 'text-slate-700 dark:text-white border-slate-300 dark:border-navy-700'
             }`}
             title={isEs ? 'Centrar en posición' : 'Center on position'}
           >
@@ -1222,7 +1226,7 @@ const Dashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => handleZoom('in')}
-            className="bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg"
+            className="bg-white/95 dark:bg-navy-950/90 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-navy-800 border border-slate-300 dark:border-navy-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg transition-colors"
             title="Zoom In"
           >
             <i className="fas fa-plus"></i>
@@ -1230,7 +1234,7 @@ const Dashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => handleZoom('out')}
-            className="bg-gray-950/85 text-white hover:bg-gray-800 border border-gray-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg"
+            className="bg-white/95 dark:bg-navy-950/90 text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-navy-800 border border-slate-300 dark:border-navy-700 rounded-full w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center backdrop-blur-sm shadow-lg transition-colors"
             title="Zoom Out"
           >
             <i className="fas fa-minus"></i>
@@ -1251,7 +1255,7 @@ const Dashboard: React.FC = () => {
 
       {/* Right Side Telemetry & Field Panel (Collapsible to maximize mobile map space) */}
       {isDataPanelOpen && (
-        <div className="w-full max-h-[48vh] md:max-h-none md:w-[340px] xl:w-[370px] bg-gray-900/95 border-t md:border-t-0 md:border-l border-gray-800 overflow-y-auto shrink-0">
+        <div className="w-full max-h-[48vh] md:max-h-none md:w-[340px] xl:w-[370px] bg-slate-50 dark:bg-navy-900/95 border-t md:border-t-0 md:border-l border-slate-200 dark:border-navy-800 overflow-y-auto shrink-0 transition-colors">
           <DataPanel />
         </div>
       )}

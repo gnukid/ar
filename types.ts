@@ -4,6 +4,7 @@ export type OperationMode = 'marine' | 'land';
 export type GpsSourceMode = 'live' | 'simulation';
 export type UserRole = 'captain' | 'crew' | 'observer';
 export type Language = 'en' | 'es';
+export type ThemeMode = 'light' | 'dark';
 
 export type ObservationCategory =
   | 'marine_fauna'
@@ -233,6 +234,9 @@ export interface NavigationContextType {
   setUserRole: React.Dispatch<React.SetStateAction<UserRole>>;
   language: Language;
   setLanguage: React.Dispatch<React.SetStateAction<Language>>;
+  themeMode: ThemeMode;
+  setThemeMode: React.Dispatch<React.SetStateAction<ThemeMode>>;
+  toggleThemeMode: () => void;
   isOnline: boolean;
 
   ownShip: OwnShipData;

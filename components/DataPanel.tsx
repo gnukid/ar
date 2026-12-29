@@ -6,22 +6,22 @@ import NavAdvisor from './NavAdvisor';
 import { BAJA_PROTECTED_AREAS, OBSERVATION_CATEGORIES } from '../data/bajaSurData';
 
 const AisTargetListItem: React.FC<{ target: AisTarget }> = ({ target }) => (
-  <li className="flex justify-between items-center px-3 py-2 border-b border-gray-800 hover:bg-gray-800/50 transition-colors">
+  <li className="flex justify-between items-center px-3 py-2 border-b border-slate-200 dark:border-navy-800 hover:bg-slate-50 dark:hover:bg-navy-800/50 transition-colors">
     <div className="min-w-0">
-      <p className="font-semibold text-xs text-white truncate">{target.name}</p>
-      <p className="text-[11px] font-mono text-gray-400 tabular-nums">
+      <p className="font-semibold text-xs text-slate-900 dark:text-white truncate">{target.name}</p>
+      <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">
         SOG {target.sog.toFixed(1)}kn · COG {target.cog.toFixed(0)}°
       </p>
     </div>
     <div className="text-right shrink-0 ml-2">
       <p
         className={`text-xs font-mono font-semibold tabular-nums ${
-          target.cpa < 1.0 ? 'text-red-400' : 'text-emerald-400'
+          target.cpa < 1.0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
         }`}
       >
         CPA {target.cpa.toFixed(1)} NM
       </p>
-      <p className="text-[11px] font-mono text-gray-400 tabular-nums">
+      <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">
         TCPA {target.tcpa.toFixed(0)}m
       </p>
     </div>
@@ -90,7 +90,7 @@ const DataPanel: React.FC = () => {
               label={isEs ? 'PROF.' : 'DEPTH'}
               value={ownShip.depth.toFixed(1)}
               unit="m"
-              valueClassName={ownShip.depth < 4 ? 'text-amber-300' : ''}
+              valueClassName={ownShip.depth < 4 ? 'text-amber-700 dark:text-amber-300' : ''}
             />
             <InstrumentDisplay
               label={isEs ? 'VIENTO' : 'WIND'}
@@ -102,13 +102,13 @@ const DataPanel: React.FC = () => {
       </div>
 
       {/* Live Weather Conditions Strip (with explicit observation timestamp) */}
-      <section className="bg-gray-950/70 border border-gray-800 rounded-lg p-3 space-y-2">
+      <section className="bg-white dark:bg-navy-950/80 border border-slate-200 dark:border-navy-700 rounded-lg p-3 space-y-2 shadow-xs dark:shadow-none transition-colors">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
             <i className="fas fa-cloud-sun mr-1.5"></i>
             {isEs ? 'Clima Actual' : 'Field Weather'}
           </h3>
-          <div className="flex items-center gap-2 text-[11px] font-mono text-gray-400">
+          <div className="flex items-center gap-2 text-[11px] font-mono text-slate-600 dark:text-slate-400">
             <span>
               {weather.source === 'live' ? 'Live' : 'Est.'} · {weatherTimeStr}
             </span>
@@ -116,7 +116,7 @@ const DataPanel: React.FC = () => {
               type="button"
               onClick={() => void refreshWeather()}
               disabled={isWeatherLoading}
-              className="text-cyan-400 hover:text-cyan-300 disabled:opacity-40"
+              className="text-cyan-700 hover:text-cyan-900 dark:text-cyan-400 dark:hover:text-cyan-300 disabled:opacity-40"
               title="Refresh live weather"
             >
               <i className={`fas fa-sync ${isWeatherLoading ? 'fa-spin' : ''}`}></i>
@@ -124,8 +124,8 @@ const DataPanel: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-200 font-mono tabular-nums">
-          <span className="font-sans font-medium text-white">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-700 dark:text-slate-200 font-mono tabular-nums">
+          <span className="font-sans font-semibold text-slate-900 dark:text-white">
             {weather.conditionLabel || (isEs ? 'Despejado' : 'Fair')}
           </span>
           {weather.temperatureC != null && <span>{weather.temperatureC.toFixed(1)}°C</span>}
@@ -136,10 +136,10 @@ const DataPanel: React.FC = () => {
             @{weather.windDirection.toFixed(0)}°
           </span>
           {!isLand && weather.waveHeightM != null && (
-            <span className="text-cyan-300">Swell {weather.waveHeightM.toFixed(1)}m</span>
+            <span className="text-cyan-700 dark:text-cyan-300">Swell {weather.waveHeightM.toFixed(1)}m</span>
           )}
           {weather.uvIndex != null && (
-            <span className={weather.uvIndex >= 8 ? 'text-amber-300' : 'text-gray-400'}>
+            <span className={weather.uvIndex >= 8 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600 dark:text-slate-400'}>
               UV {weather.uvIndex.toFixed(0)}
             </span>
           )}
@@ -150,45 +150,45 @@ const DataPanel: React.FC = () => {
       {userRole !== 'observer' && <NavAdvisor />}
 
       {/* Recent Citizen Science Sightings (Prominent for Observer, handy for all roles) */}
-      <section className="bg-gray-950/70 border border-gray-800 rounded-lg overflow-hidden">
-        <div className="px-3 py-2.5 bg-gray-950 border-b border-gray-800 flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+      <section className="bg-white dark:bg-navy-950/80 border border-slate-200 dark:border-navy-700 rounded-lg overflow-hidden shadow-xs dark:shadow-none transition-colors">
+        <div className="px-3 py-2.5 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 flex items-center justify-between">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
             <i className="fas fa-binoculars mr-1.5"></i>
             {isEs ? 'Avistamientos Recientes' : 'Recent Field Sightings'} ({allSightings.length})
           </h2>
           <button
             type="button"
             onClick={() => setActiveView('science')}
-            className="text-[11px] text-cyan-400 hover:underline font-semibold"
+            className="text-[11px] text-cyan-700 dark:text-cyan-400 hover:underline font-semibold"
           >
             {isEs ? 'Ver todos' : 'Open Log'}
           </button>
         </div>
 
         {recentSightings.length > 0 ? (
-          <ul className="divide-y divide-gray-800 max-h-44 overflow-y-auto">
+          <ul className="divide-y divide-slate-200 dark:divide-navy-800 max-h-44 overflow-y-auto">
             {recentSightings.map((s) => {
               const cat = OBSERVATION_CATEGORIES.find((c) => c.id === s.category);
               return (
                 <li key={s.id} className="px-3 py-2 text-xs flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-semibold text-white truncate">
+                    <p className="font-semibold text-slate-900 dark:text-white truncate">
                       <i
                         className={`fas ${cat?.icon ?? 'fa-circle'} mr-1.5 text-[10px]`}
-                        style={{ color: cat?.color ?? '#22d3ee' }}
+                        style={{ color: cat?.color ?? '#0891b2' }}
                       ></i>
                       {s.identification}{' '}
-                      <span className="font-mono text-cyan-300">×{s.count || 1}</span>
+                      <span className="font-mono text-cyan-700 dark:text-cyan-300">×{s.count || 1}</span>
                     </p>
-                    <p className="text-[11px] text-gray-400 truncate">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
                       {s.action || s.faunaType} · {s.timestamp}
                     </p>
                   </div>
                   <span
                     className={`text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
                       s.syncStatus === 'synced'
-                        ? 'text-emerald-300 bg-emerald-950/80'
-                        : 'text-amber-300 bg-amber-950/80'
+                        ? 'text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80'
+                        : 'text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/80'
                     }`}
                   >
                     {s.syncStatus === 'synced' ? 'Sync' : 'Local'}
@@ -199,13 +199,13 @@ const DataPanel: React.FC = () => {
           </ul>
         ) : (
           <div className="p-3 text-center space-y-2">
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               {isEs ? 'Sin avistamientos registrados aún.' : 'No field sightings logged yet.'}
             </p>
             <button
               type="button"
               onClick={() => openQuickSighting({ lat: ownShip.lat, lon: ownShip.lon })}
-              className="px-3 py-1.5 rounded bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/40 text-xs font-semibold text-cyan-300"
+              className="px-3 py-1.5 rounded bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-600/20 dark:hover:bg-cyan-600/35 border border-cyan-300 dark:border-cyan-500/40 text-xs font-semibold text-cyan-800 dark:text-cyan-300"
             >
               <i className="fas fa-plus mr-1"></i>
               {isEs ? 'Marcar Primer Avistamiento' : 'Mark First Sighting'}
@@ -216,8 +216,8 @@ const DataPanel: React.FC = () => {
 
       {/* Marine: AIS Targets (Captain/Crew) | Land: CONANP Protected Areas Reference */}
       {!isLand && userRole !== 'observer' && (
-        <section className="bg-gray-950/70 border border-gray-800 rounded-lg overflow-hidden">
-          <h2 className="text-xs font-bold uppercase tracking-wider px-3 py-2.5 bg-gray-950 border-b border-gray-800 text-cyan-300">
+        <section className="bg-white dark:bg-navy-950/80 border border-slate-200 dark:border-navy-700 rounded-lg overflow-hidden shadow-xs dark:shadow-none transition-colors">
+          <h2 className="text-xs font-bold uppercase tracking-wider px-3 py-2.5 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 text-cyan-700 dark:text-cyan-300">
             <i className="fas fa-ship mr-1.5"></i>
             {isEs ? 'Tráfico AIS Cercano' : 'Nearby AIS Traffic'} ({aisTargets.length})
           </h2>
@@ -225,7 +225,7 @@ const DataPanel: React.FC = () => {
             {aisTargets.length > 0 ? (
               aisTargets.map((target) => <AisTargetListItem key={target.id} target={target} />)
             ) : (
-              <li className="p-3 text-center text-xs text-gray-500">
+              <li className="p-3 text-center text-xs text-slate-500 dark:text-slate-400">
                 {isEs ? 'Sin embarcaciones AIS en rango.' : 'No AIS targets in range.'}
               </li>
             )}
@@ -234,18 +234,18 @@ const DataPanel: React.FC = () => {
       )}
 
       {(isLand || userRole === 'observer') && (
-        <section className="bg-gray-950/70 border border-gray-800 rounded-lg overflow-hidden">
-          <h2 className="text-xs font-bold uppercase tracking-wider px-3 py-2.5 bg-gray-950 border-b border-gray-800 text-emerald-300">
+        <section className="bg-white dark:bg-navy-950/80 border border-slate-200 dark:border-navy-700 rounded-lg overflow-hidden shadow-xs dark:shadow-none transition-colors">
+          <h2 className="text-xs font-bold uppercase tracking-wider px-3 py-2.5 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 text-emerald-700 dark:text-emerald-300">
             <i className="fas fa-shield-alt mr-1.5"></i>
             {isEs ? 'Áreas Naturales Protegidas (BCS)' : 'Baja Sur Protected Areas (ANPs)'}
           </h2>
-          <ul className="divide-y divide-gray-800 max-h-44 overflow-y-auto">
+          <ul className="divide-y divide-slate-200 dark:divide-navy-800 max-h-44 overflow-y-auto">
             {BAJA_PROTECTED_AREAS.map((zone) => (
               <li key={zone.id} className="px-3 py-2 text-xs">
-                <p className="font-semibold text-gray-100">
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
                   {isEs ? zone.nameEs : zone.nameEn}
                 </p>
-                <p className="text-[11px] text-gray-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   {zone.designation}
                   {zone.maxSpeedKnots != null && !isLand ? ` · Max ${zone.maxSpeedKnots} kn` : ''}
                 </p>

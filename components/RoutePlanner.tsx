@@ -230,14 +230,14 @@ const RoutePlanner: React.FC = () => {
   };
 
   return (
-    <div className="p-3 sm:p-5 h-full flex flex-col bg-gray-900 text-gray-200 overflow-y-auto lg:overflow-hidden gap-3 sm:gap-4">
+    <div className="p-3 sm:p-5 h-full flex flex-col bg-white dark:bg-navy-900 text-slate-900 dark:text-slate-100 overflow-y-auto lg:overflow-hidden gap-3 sm:gap-4 transition-colors">
       {/* Header & Section Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0 border-b border-gray-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0 border-b border-slate-200 dark:border-navy-800 pb-3">
         <div>
-          <h2 className="text-lg font-bold text-white">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             {isEs ? 'Rutas, Combustible, Transectos y Tracks' : 'Routes, Fuel Range, Transects & Tracks'}
           </h2>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             {isLand
               ? isEs
                 ? 'Modo Terrestre · Distancias en km · Expediciones Baja California Sur'
@@ -248,7 +248,7 @@ const RoutePlanner: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap bg-gray-950 border border-gray-800 rounded-lg p-1 text-xs">
+        <div className="flex flex-wrap bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 rounded-lg p-1 text-xs">
           {(
             [
               ['route', isEs ? 'Ruta y Combustible' : 'Active Route & Fuel'],
@@ -262,7 +262,9 @@ const RoutePlanner: React.FC = () => {
               type="button"
               onClick={() => setActiveTab(id)}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors ${
-                activeTab === id ? 'bg-cyan-600 text-white' : 'text-gray-400 hover:text-white'
+                activeTab === id
+                  ? 'bg-cyan-600 text-white'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {label}
@@ -275,9 +277,9 @@ const RoutePlanner: React.FC = () => {
       {activeTab === 'route' && (
         <div className="flex-grow min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-y-auto lg:overflow-hidden">
           {/* Left: Waypoints List */}
-          <div className="lg:col-span-6 flex flex-col min-h-0 bg-gray-950/60 border border-gray-800 rounded-xl p-4">
+          <div className="lg:col-span-6 flex flex-col min-h-0 bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-xl p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
-              <h3 className="text-sm font-bold text-cyan-300 truncate">
+              <h3 className="text-sm font-bold text-cyan-700 dark:text-cyan-300 truncate">
                 {activeRoute ? activeRoute.name : isEs ? 'Sin ruta activa' : 'No Active Route'}
               </h3>
               <div className="flex items-center gap-1.5">
@@ -293,7 +295,7 @@ const RoutePlanner: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => exportRouteGPX(activeRoute)}
-                    className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-amber-300"
+                    className="px-2.5 py-1.5 rounded bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-amber-700 dark:text-amber-300"
                     title="Export route as GPX"
                   >
                     <i className="fas fa-download mr-1"></i>GPX
@@ -307,15 +309,15 @@ const RoutePlanner: React.FC = () => {
                 activeRoute.waypoints.map((wp, index) => (
                   <div
                     key={wp.id}
-                    className="bg-gray-900 border border-gray-800 px-3 py-2.5 rounded-lg flex justify-between items-center gap-2"
+                    className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 px-3 py-2.5 rounded-lg flex justify-between items-center gap-2"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-6 h-6 rounded-full bg-fuchsia-600/30 border border-fuchsia-400/60 text-fuchsia-200 text-xs font-mono font-bold flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-full bg-fuchsia-100 dark:bg-fuchsia-600/30 border border-fuchsia-300 dark:border-fuchsia-400/60 text-fuchsia-800 dark:text-fuchsia-200 text-xs font-mono font-bold flex items-center justify-center shrink-0">
                         {index + 1}
                       </span>
                       <div className="min-w-0">
-                        <p className="font-semibold text-xs text-white truncate">{wp.name}</p>
-                        <p className="text-[11px] font-mono text-gray-400 tabular-nums">
+                        <p className="font-semibold text-xs text-slate-900 dark:text-white truncate">{wp.name}</p>
+                        <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">
                           {wp.lat.toFixed(5)}, {wp.lon.toFixed(5)}
                         </p>
                       </div>
@@ -325,7 +327,7 @@ const RoutePlanner: React.FC = () => {
                         type="button"
                         onClick={() => moveWaypoint(index, 'up')}
                         disabled={index === 0}
-                        className="p-1 text-gray-400 hover:text-white disabled:opacity-25"
+                        className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25"
                         title="Move up"
                       >
                         <i className="fas fa-chevron-up text-xs"></i>
@@ -334,7 +336,7 @@ const RoutePlanner: React.FC = () => {
                         type="button"
                         onClick={() => moveWaypoint(index, 'down')}
                         disabled={index === activeRoute.waypoints.length - 1}
-                        className="p-1 text-gray-400 hover:text-white disabled:opacity-25"
+                        className="p-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white disabled:opacity-25"
                         title="Move down"
                       >
                         <i className="fas fa-chevron-down text-xs"></i>
@@ -342,7 +344,7 @@ const RoutePlanner: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => removeWaypoint(wp.id)}
-                        className="p-1 text-red-400 hover:text-red-300"
+                        className="p-1 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                         title="Remove waypoint"
                       >
                         <i className="fas fa-trash text-xs"></i>
@@ -351,7 +353,7 @@ const RoutePlanner: React.FC = () => {
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-gray-500 py-8 text-center">
+                <p className="text-xs text-slate-500 py-8 text-center">
                   {isEs
                     ? 'Carga una ruta de Baja Sur o agrega puntos de ruta desde el mapa.'
                     : 'Load a Baja Sur preset route or add waypoints from the chart.'}
@@ -362,47 +364,47 @@ const RoutePlanner: React.FC = () => {
 
           {/* Right: Fuel/Range Estimator + AI Route Analysis */}
           <div className="lg:col-span-6 flex flex-col gap-4 overflow-y-auto">
-            <section className="bg-gray-950/60 border border-gray-800 rounded-xl p-4 space-y-3">
+            <section className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-cyan-300">
+                <h3 className="text-sm font-bold text-cyan-700 dark:text-cyan-300">
                   <i className="fas fa-gas-pump mr-1.5"></i>
                   {isEs ? 'Estimador de Distancia, ETA y Combustible' : 'Distance, ETA & Fuel Range'}
                 </h3>
-                <span className="font-mono text-xs text-gray-400 tabular-nums">
+                <span className="font-mono text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                   {fuelSummary.distanceDisplay} · ~{fuelSummary.estHours.toFixed(1)}h
                 </span>
               </div>
 
               <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="bg-gray-900 border border-gray-800 rounded-lg p-2.5">
-                  <p className="text-[10px] uppercase text-gray-400">
+                <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+                  <p className="text-[10px] uppercase text-slate-500 dark:text-slate-400">
                     {isEs ? 'Necesario' : 'Trip Fuel'}
                   </p>
-                  <p className="text-base font-mono font-bold text-white tabular-nums">
+                  <p className="text-base font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                     {fuelSummary.litersNeeded.toFixed(1)} L
                   </p>
                 </div>
-                <div className="bg-gray-900 border border-gray-800 rounded-lg p-2.5">
-                  <p className="text-[10px] uppercase text-gray-400">
+                <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+                  <p className="text-[10px] uppercase text-slate-500 dark:text-slate-400">
                     {isEs ? 'Útil (c/ reserva)' : 'Usable Fuel'}
                   </p>
-                  <p className="text-base font-mono font-bold text-cyan-300 tabular-nums">
+                  <p className="text-base font-mono font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">
                     {fuelSummary.usableLiters.toFixed(1)} L
                   </p>
                 </div>
-                <div className="bg-gray-900 border border-gray-800 rounded-lg p-2.5">
-                  <p className="text-[10px] uppercase text-gray-400">
+                <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+                  <p className="text-[10px] uppercase text-slate-500 dark:text-slate-400">
                     {isEs ? 'Autonomía' : 'Safe Range'}
                   </p>
-                  <p className="text-base font-mono font-bold text-emerald-300 tabular-nums">
+                  <p className="text-base font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                     {fuelSummary.maxRangeDisplay}
                   </p>
                 </div>
               </div>
 
               {fuelSummary.exceedsUsable && (
-                <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-500/50 text-red-200 text-xs">
-                  <i className="fas fa-exclamation-triangle mr-1.5 text-red-400"></i>
+                <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-500/50 text-red-900 dark:text-red-200 text-xs">
+                  <i className="fas fa-exclamation-triangle mr-1.5 text-red-600 dark:text-red-400"></i>
                   {isEs
                     ? 'Alerta: la ruta excede el combustible útil manteniendo la reserva de seguridad.'
                     : 'Warning: Planned route exceeds usable fuel while maintaining your safety reserve.'}
@@ -411,7 +413,7 @@ const RoutePlanner: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <label className="block">
-                  <span className="text-[11px] text-gray-400">Tank (L)</span>
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">Tank (L)</span>
                   <input
                     type="number"
                     min={10}
@@ -422,11 +424,11 @@ const RoutePlanner: React.FC = () => {
                         tankCapacityLiters: Math.max(10, Number(e.target.value) || 10),
                       }))
                     }
-                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                    className="mt-0.5 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-gray-400">Fuel (%)</span>
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">Fuel (%)</span>
                   <input
                     type="number"
                     min={0}
@@ -438,11 +440,11 @@ const RoutePlanner: React.FC = () => {
                         currentFuelPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                       }))
                     }
-                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                    className="mt-0.5 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-gray-400">
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">
                     {isLand ? 'L / 100km' : 'Burn (L/hr)'}
                   </span>
                   <input
@@ -462,11 +464,11 @@ const RoutePlanner: React.FC = () => {
                           : { ...f, marineBurnLitersPerHour: val }
                       );
                     }}
-                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                    className="mt-0.5 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-gray-400">Reserve (%)</span>
+                  <span className="text-[11px] text-slate-600 dark:text-slate-400">Reserve (%)</span>
                   <input
                     type="number"
                     min={5}
@@ -478,14 +480,14 @@ const RoutePlanner: React.FC = () => {
                         reservePercent: Math.max(5, Math.min(50, Number(e.target.value) || 20)),
                       }))
                     }
-                    className="mt-0.5 w-full bg-gray-900 border border-gray-700 rounded px-2 py-1 font-mono text-white"
+                    className="mt-0.5 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
                   />
                 </label>
               </div>
             </section>
 
             {/* AI Route Analysis */}
-            <section className="bg-gray-950/60 border border-gray-800 rounded-xl p-4 space-y-3">
+            <section className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-xl p-4 space-y-3">
               <button
                 type="button"
                 onClick={handleGetAdvice}
@@ -504,7 +506,7 @@ const RoutePlanner: React.FC = () => {
                 </span>
               </button>
               {advice && (
-                <div className="p-3 bg-gray-900 border border-gray-800 rounded-lg whitespace-pre-wrap text-xs text-gray-200 max-h-56 overflow-y-auto leading-relaxed">
+                <div className="p-3 bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-lg whitespace-pre-wrap text-xs text-slate-800 dark:text-slate-200 max-h-56 overflow-y-auto leading-relaxed">
                   {advice}
                 </div>
               )}
@@ -522,13 +524,15 @@ const RoutePlanner: React.FC = () => {
             return (
               <div
                 key={preset.id}
-                className="bg-gray-950/70 border border-gray-800 rounded-xl p-4 flex flex-col justify-between gap-3"
+                className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-xl p-4 flex flex-col justify-between gap-3"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`text-[11px] font-semibold uppercase tracking-wider ${
-                        isPresetLand ? 'text-amber-300' : 'text-cyan-300'
+                        isPresetLand
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-cyan-700 dark:text-cyan-300'
                       }`}
                     >
                       <i
@@ -536,19 +540,19 @@ const RoutePlanner: React.FC = () => {
                       ></i>
                       {isPresetLand ? 'Land Touring' : 'Marine Expedition'}
                     </span>
-                    <span className="font-mono text-xs text-gray-400">
+                    <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
                       {isPresetLand ? `${distKm.toFixed(1)} km` : `${(distKm / 1.852).toFixed(1)} NM`} ·{' '}
                       {preset.waypoints.length} WPs
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-white mt-1">{preset.name}</h3>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-1">{preset.name}</h3>
                   {preset.description && (
-                    <p className="text-xs text-gray-400 mt-1">{preset.description}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{preset.description}</p>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800">
-                  <span className="text-[11px] text-gray-500 truncate">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-navy-800">
+                  <span className="text-[11px] text-slate-500 truncate">
                     {preset.waypoints.map((w) => w.name).join(' → ')}
                   </span>
                   <button
@@ -570,41 +574,41 @@ const RoutePlanner: React.FC = () => {
         <div className="flex-grow min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-y-auto">
           <form
             onSubmit={handleGenerateTransect}
-            className="lg:col-span-5 bg-gray-950/70 border border-gray-800 rounded-xl p-4 space-y-3 h-fit"
+            className="lg:col-span-5 bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-xl p-4 space-y-3 h-fit"
           >
-            <h3 className="text-sm font-bold text-yellow-300">
+            <h3 className="text-sm font-bold text-amber-700 dark:text-yellow-300">
               <i className="fas fa-draw-polygon mr-1.5"></i>
               {isEs ? 'Generador de Transectos Científicos' : 'Survey Transect Generator'}
             </h3>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               {isEs
                 ? 'Genera estaciones georreferenciadas desde tu posición actual para censos de flora o fauna.'
                 : 'Generate georeferenced sampling stations from your current GPS position for flora/fauna surveys.'}
             </p>
 
             <div>
-              <label className="block text-xs text-gray-300 mb-1">Transect Name</label>
+              <label className="block text-xs text-slate-700 dark:text-slate-300 mb-1">Transect Name</label>
               <input
                 type="text"
                 value={transectName}
                 onChange={(e) => setTransectName(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="block text-xs text-gray-300">
+              <label className="block text-xs text-slate-700 dark:text-slate-300">
                 Pattern
                 <select
                   value={transectPattern}
                   onChange={(e) => setTransectPattern(e.target.value as 'linear' | 'grid')}
-                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs text-white"
+                  className="mt-1 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2 py-1.5 text-xs text-slate-900 dark:text-white"
                 >
                   <option value="linear">Linear Line</option>
                   <option value="grid">3-Line Survey Grid</option>
                 </select>
               </label>
-              <label className="block text-xs text-gray-300">
+              <label className="block text-xs text-slate-700 dark:text-slate-300">
                 Stations
                 <input
                   type="number"
@@ -612,13 +616,13 @@ const RoutePlanner: React.FC = () => {
                   max={20}
                   value={stationCount}
                   onChange={(e) => setStationCount(Number(e.target.value) || 4)}
-                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs font-mono text-white"
+                  className="mt-1 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-white"
                 />
               </label>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="block text-xs text-gray-300">
+              <label className="block text-xs text-slate-700 dark:text-slate-300">
                 Spacing (km)
                 <input
                   type="number"
@@ -626,10 +630,10 @@ const RoutePlanner: React.FC = () => {
                   step={0.1}
                   value={spacingKm}
                   onChange={(e) => setSpacingKm(Number(e.target.value) || 0.5)}
-                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs font-mono text-white"
+                  className="mt-1 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-white"
                 />
               </label>
-              <label className="block text-xs text-gray-300">
+              <label className="block text-xs text-slate-700 dark:text-slate-300">
                 Bearing (°)
                 <input
                   type="number"
@@ -637,14 +641,14 @@ const RoutePlanner: React.FC = () => {
                   max={359}
                   value={transectBearing}
                   onChange={(e) => setTransectBearing(Number(e.target.value) || 0)}
-                  className="mt-1 w-full bg-gray-900 border border-gray-700 rounded-md px-2 py-1.5 text-xs font-mono text-white"
+                  className="mt-1 w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-white"
                 />
               </label>
             </div>
 
             <button
               type="submit"
-              className="w-full py-2 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-gray-950 font-bold text-xs"
+              className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs"
             >
               <i className="fas fa-plus mr-1.5"></i>
               {isEs ? 'Crear Transecto en Mapa' : 'Plot Transect on Chart'}
@@ -653,18 +657,18 @@ const RoutePlanner: React.FC = () => {
 
           <div className="lg:col-span-7 space-y-2.5">
             {transects.length === 0 ? (
-              <div className="p-8 text-center border border-dashed border-gray-800 rounded-xl text-xs text-gray-500">
+              <div className="p-8 text-center border border-dashed border-slate-300 dark:border-navy-800 rounded-xl text-xs text-slate-500">
                 No active survey transects yet. Create one on the left to plot sampling stations.
               </div>
             ) : (
               transects.map((tr) => (
                 <div
                   key={tr.id}
-                  className="bg-gray-950/70 border border-gray-800 rounded-xl p-3.5 flex items-center justify-between gap-3"
+                  className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-xl p-3.5 flex items-center justify-between gap-3"
                 >
                   <div>
-                    <p className="text-sm font-bold text-white">{tr.name}</p>
-                    <p className="text-xs text-gray-400 font-mono">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">{tr.name}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
                       {tr.stations.length} stations · {totalDistanceKm(tr.stations).toFixed(2)} km ·{' '}
                       {new Date(tr.createdAt).toLocaleTimeString()}
                     </p>
@@ -672,7 +676,7 @@ const RoutePlanner: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => removeTransect(tr.id)}
-                    className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-red-900/60 text-xs text-red-300"
+                    className="px-2.5 py-1.5 rounded bg-slate-200 hover:bg-red-100 dark:bg-navy-800 dark:hover:bg-red-900/60 text-xs text-red-700 dark:text-red-300"
                   >
                     <i className="fas fa-trash"></i>
                   </button>
@@ -686,16 +690,16 @@ const RoutePlanner: React.FC = () => {
       {/* TAB 4: GPS BREADCRUMB TRACK RECORDINGS */}
       {activeTab === 'tracks' && (
         <div className="flex-grow overflow-y-auto space-y-3">
-          <div className="bg-gray-950/70 border border-gray-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-sm font-bold text-white">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 {activeTrack
                   ? `${isEs ? 'Grabando:' : 'Recording:'} ${activeTrack.name}`
                   : isEs
                     ? 'Grabador de Recorrido GPS'
                     : 'GPS Breadcrumb Track Recorder'}
               </h3>
-              <p className="text-xs text-gray-400 font-mono">
+              <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
                 {activeTrack
                   ? `${activeTrack.points.length} pts · ${totalDistanceKm(activeTrack.points).toFixed(2)} km`
                   : isEs
@@ -722,18 +726,18 @@ const RoutePlanner: React.FC = () => {
           </div>
 
           {savedTracks.length === 0 ? (
-            <div className="p-8 text-center border border-dashed border-gray-800 rounded-xl text-xs text-gray-500">
+            <div className="p-8 text-center border border-dashed border-slate-300 dark:border-navy-800 rounded-xl text-xs text-slate-500">
               No saved tracks yet. Start recording to save your expedition track for GPX export.
             </div>
           ) : (
             savedTracks.map((tr) => (
               <div
                 key={tr.id}
-                className="bg-gray-950/70 border border-gray-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
+                className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3"
               >
                 <div>
-                  <p className="text-sm font-bold text-white">{tr.name}</p>
-                  <p className="text-xs text-gray-400 font-mono">
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">{tr.name}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
                     {tr.mode.toUpperCase()} · {tr.points.length} pts ·{' '}
                     {totalDistanceKm(tr.points).toFixed(2)} km ·{' '}
                     {new Date(tr.startedAt).toLocaleString()}
@@ -743,14 +747,14 @@ const RoutePlanner: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => exportTrackGPX(tr)}
-                    className="px-3 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-amber-300"
+                    className="px-3 py-1.5 rounded bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-amber-700 dark:text-amber-300"
                   >
                     <i className="fas fa-download mr-1"></i>GPX
                   </button>
                   <button
                     type="button"
                     onClick={() => void deleteSavedTrack(tr.id)}
-                    className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-red-900/60 text-xs text-red-300"
+                    className="px-2.5 py-1.5 rounded bg-slate-200 hover:bg-red-100 dark:bg-navy-800 dark:hover:bg-red-900/60 text-xs text-red-700 dark:text-red-300"
                     title="Delete track"
                   >
                     <i className="fas fa-trash"></i>

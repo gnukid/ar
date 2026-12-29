@@ -29,19 +29,19 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-5xl flex flex-col max-h-full h-full sm:h-[82vh] overflow-hidden"
+        className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl w-full max-w-5xl flex flex-col max-h-full h-full sm:h-[82vh] overflow-hidden text-slate-900 dark:text-slate-100"
       >
-        <header className="flex flex-wrap justify-between items-center gap-2 p-3 sm:p-4 border-b border-gray-800 shrink-0">
+        <header className="flex flex-wrap justify-between items-center gap-2 p-3 sm:p-4 border-b border-slate-200 dark:border-navy-800 shrink-0">
           <div>
-            <h2 className="text-lg font-bold text-cyan-300">
+            <h2 className="text-lg font-bold text-cyan-700 dark:text-cyan-300">
               <i className="fas fa-book-open mr-2"></i>
               {isEs ? 'Bitácora de Expedición (Persistente)' : 'Persistent Expedition Logbook'}
             </h2>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               {isEs
                 ? 'Registro automático cada minuto + notas manuales del capitán/tripulación guardadas sin conexión.'
                 : 'Auto-logged every minute + manual Captain/Crew entries persisted offline in IndexedDB.'}
@@ -52,7 +52,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
               type="button"
               onClick={() => exportNavLogCSV(navLog)}
               disabled={navLog.length === 0}
-              className="px-3 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-emerald-300 disabled:opacity-40"
+              className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-emerald-700 dark:text-emerald-300 disabled:opacity-40"
             >
               <i className="fas fa-file-csv mr-1.5"></i>Export CSV
             </button>
@@ -61,14 +61,14 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={navLog.length === 0}
-                className="px-3 py-1.5 rounded-md bg-gray-800 hover:bg-red-900/60 border border-gray-700 text-xs font-semibold text-red-300 disabled:opacity-40"
+                className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-red-50 dark:bg-navy-800 dark:hover:bg-red-900/60 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-red-700 dark:text-red-300 disabled:opacity-40"
               >
                 <i className="fas fa-trash mr-1"></i>
                 {isEs ? 'Limpiar' : 'Clear'}
               </button>
             ) : (
-              <div className="flex items-center gap-1.5 bg-red-950/70 border border-red-500/50 rounded-md px-2 py-1 text-xs">
-                <span className="text-red-200">{isEs ? '¿Confirmar?' : 'Clear all?'}</span>
+              <div className="flex items-center gap-1.5 bg-red-50 dark:bg-red-950/70 border border-red-300 dark:border-red-500/50 rounded-md px-2 py-1 text-xs">
+                <span className="text-red-800 dark:text-red-200">{isEs ? '¿Confirmar?' : 'Clear all?'}</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -82,7 +82,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="px-2 py-0.5 rounded bg-gray-800 text-gray-300"
+                  className="px-2 py-0.5 rounded bg-slate-200 dark:bg-navy-800 text-slate-700 dark:text-slate-300"
                 >
                   No
                 </button>
@@ -91,7 +91,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={onClose}
-              className="text-gray-400 hover:text-white text-2xl leading-none px-1"
+              className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-2xl leading-none px-1"
               aria-label="Close"
             >
               &times;
@@ -102,7 +102,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
         {/* Manual Captain/Crew Note Input */}
         <form
           onSubmit={handleAddNote}
-          className="px-4 py-3 bg-gray-950/70 border-b border-gray-800 flex flex-wrap gap-2"
+          className="px-4 py-3 bg-slate-50 dark:bg-navy-950/70 border-b border-slate-200 dark:border-navy-800 flex flex-wrap gap-2"
         >
           <input
             type="text"
@@ -113,7 +113,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
                 ? 'Agregar nota manual de bitácora (ej. cambio de guardia, entrada a ANP, revisión de equipo)...'
                 : 'Add timestamped manual log entry (e.g., watch change, park check-in, weather shift)...'
             }
-            className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-md px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+            className="flex-1 min-w-0 bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
           />
           <button
             type="submit"
@@ -127,8 +127,8 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
 
         <div className="p-3 sm:p-4 flex-1 min-h-0 overflow-auto">
           {navLog.length > 0 ? (
-            <table className="w-full min-w-[540px] text-xs text-left text-gray-300">
-              <thead className="text-[11px] text-cyan-300 uppercase bg-gray-950 sticky top-0">
+            <table className="w-full min-w-[540px] text-xs text-left text-slate-700 dark:text-slate-300">
+              <thead className="text-[11px] text-cyan-800 dark:text-cyan-300 uppercase bg-slate-100 dark:bg-navy-950 sticky top-0">
                 <tr>
                   <th className="px-3 py-2">Time</th>
                   <th className="px-3 py-2">Position (WGS-84)</th>
@@ -139,7 +139,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
                   <th className="px-3 py-2">Notes</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-navy-800">
                 {navLog
                   .slice()
                   .reverse()
@@ -148,7 +148,11 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
                     return (
                       <tr
                         key={entry.timestamp}
-                        className={entry.manual ? 'bg-cyan-950/25' : 'hover:bg-gray-800/40'}
+                        className={
+                          entry.manual
+                            ? 'bg-cyan-50 dark:bg-cyan-950/25'
+                            : 'hover:bg-slate-50 dark:hover:bg-navy-800/40'
+                        }
                       >
                         <td className="px-3 py-2 font-mono tabular-nums whitespace-nowrap">
                           {new Date(entry.timestamp).toLocaleTimeString()}
@@ -174,7 +178,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
                         <td className="px-3 py-2 font-mono tabular-nums text-right whitespace-nowrap">
                           {entry.windSpeed.toFixed(0)} kn
                         </td>
-                        <td className="px-3 py-2 text-gray-200">
+                        <td className="px-3 py-2 text-slate-900 dark:text-slate-200">
                           {entry.note || (entry.manual ? 'Manual Entry' : 'Auto fix')}
                         </td>
                       </tr>
@@ -183,7 +187,7 @@ const NavLogPanel: React.FC<NavLogPanelProps> = ({ onClose }) => {
               </tbody>
             </table>
           ) : (
-            <p className="text-center text-gray-500 pt-16 text-sm">
+            <p className="text-center text-slate-500 pt-16 text-sm">
               {isEs
                 ? 'La bitácora está vacía. Se registrará automáticamente cada minuto o puedes agregar notas manuales.'
                 : 'Expedition logbook is empty. Auto-logs record every minute, or add a manual entry above.'}

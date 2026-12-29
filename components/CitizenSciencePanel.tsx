@@ -1127,18 +1127,18 @@ const CitizenSciencePanel: React.FC = () => {
   const canWriteToCloud = Boolean(isOnline && !needsAuth && token && activeSpreadsheet && activeSheetTab);
 
   return (
-    <div className="h-full w-full flex flex-col bg-gray-900 text-gray-200 overflow-y-auto lg:overflow-hidden">
+    <div className="h-full w-full flex flex-col bg-white dark:bg-navy-900 text-slate-900 dark:text-slate-100 overflow-y-auto lg:overflow-hidden transition-colors">
       {/* Header */}
-      <header className="px-3 sm:px-5 py-3 bg-gray-900/95 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
+      <header className="px-3 sm:px-5 py-3 bg-white/95 dark:bg-navy-900/95 border-b border-slate-200 dark:border-navy-800 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-cyan-600/15 border border-cyan-500/30 flex items-center justify-center text-cyan-300">
+          <div className="w-9 h-9 rounded-lg bg-cyan-50 dark:bg-cyan-600/15 border border-cyan-200 dark:border-cyan-500/30 flex items-center justify-center text-cyan-700 dark:text-cyan-300">
             <i className="fas fa-binoculars"></i>
           </div>
           <div>
-            <h1 className="text-base sm:text-lg font-bold text-white leading-tight">
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight">
               {isEs ? 'Ciencia Ciudadana — Flora y Fauna BCS' : 'Citizen Science — Baja Sur Flora & Fauna'}
             </h1>
-            <p className="text-xs text-gray-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               {isEs
                 ? 'Registro sin conexión (IndexedDB) · Exportación científica · Sincronización con Google Sheets'
                 : 'Offline-first field log · Scientific exports · Optional Google Sheets & Drive sync'}
@@ -1172,13 +1172,13 @@ const CitizenSciencePanel: React.FC = () => {
           {!isCheckingAuth && !needsAuth && user && (
             <div className="flex items-center gap-2.5">
               <div className="text-right hidden sm:block">
-                <p className="text-xs font-semibold text-white">{user.displayName || 'Observer'}</p>
-                <p className="text-[11px] text-gray-400">{user.email}</p>
+                <p className="text-xs font-semibold text-slate-900 dark:text-white">{user.displayName || 'Observer'}</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">{user.email}</p>
               </div>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="px-2.5 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-medium text-gray-200 transition-colors"
+                className="px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
               >
                 <i className="fas fa-sign-out-alt mr-1"></i>
                 {isEs ? 'Salir' : 'Sign Out'}
@@ -1189,25 +1189,25 @@ const CitizenSciencePanel: React.FC = () => {
       </header>
 
       {/* Google Sheets Cloud Sync Strip (Only real Google Drive/Sheets data when signed in) */}
-      <section className="px-4 sm:px-5 py-2.5 bg-gray-950/60 border-b border-gray-800 shrink-0 space-y-2">
+      <section className="px-4 sm:px-5 py-2.5 bg-slate-50 dark:bg-navy-950/60 border-b border-slate-200 dark:border-navy-800 shrink-0 space-y-2">
         {needsAuth ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
             <div className="flex items-center gap-2">
-              <i className="fas fa-database text-cyan-400"></i>
+              <i className="fas fa-database text-cyan-600 dark:text-cyan-400"></i>
               <span>
                 {isEs
                   ? 'Modo local activo: registra observaciones y fotos sin conexión ahora; inicia sesión con Google cuando quieras sincronizar a Sheets y Drive.'
                   : 'Standalone offline mode active: log sightings & photos now on-device, or sign in with Google to sync directly with Sheets & Drive.'}
               </span>
             </div>
-            {authNotice && <span className="text-amber-300">{authNotice}</span>}
+            {authNotice && <span className="text-amber-700 dark:text-amber-300">{authNotice}</span>}
           </div>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 flex-1 min-w-0 w-full sm:w-auto">
-                <label className="text-xs font-semibold text-gray-400 whitespace-nowrap">
-                  <i className="fas fa-table text-emerald-400 mr-1"></i>Sheet:
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  <i className="fas fa-table text-emerald-600 dark:text-emerald-400 mr-1"></i>Sheet:
                 </label>
                 <select
                   value={activeSpreadsheet?.spreadsheetId ?? ''}
@@ -1217,7 +1217,7 @@ const CitizenSciencePanel: React.FC = () => {
                     }
                   }}
                   disabled={isLoadingSheetsList || !isOnline}
-                  className="flex-1 bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  className="flex-1 bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 >
                   <option value="">
                     {isLoadingSheetsList
@@ -1250,13 +1250,13 @@ const CitizenSciencePanel: React.FC = () => {
                       ? 'URL o ID de hoja creada en AuraNav...'
                       : 'Paste AuraNav Sheet URL or ID...'
                   }
-                  className="flex-1 bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="flex-1 bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                 />
                 <button
                   type="button"
                   onClick={() => token && void connectSpreadsheetById(token, sheetInput)}
                   disabled={!sheetInput.trim() || isLoadingObservations || !isOnline}
-                  className="px-3 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-white disabled:opacity-40"
+                  className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-white disabled:opacity-40"
                 >
                   {isEs ? 'Conectar' : 'Connect'}
                 </button>
@@ -1274,13 +1274,13 @@ const CitizenSciencePanel: React.FC = () => {
             </div>
 
             {showCreateSheetInput && (
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-800">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-navy-800">
                 <input
                   type="text"
                   value={newSheetTitle}
                   onChange={(e) => setNewSheetTitle(e.target.value)}
                   placeholder="New spreadsheet title"
-                  className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                  className="flex-1 min-w-0 bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 />
                 <button
                   type="button"
@@ -1293,7 +1293,7 @@ const CitizenSciencePanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCreateSheetInput(false)}
-                  className="px-2.5 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 text-xs text-gray-300"
+                  className="px-2.5 py-1.5 rounded-md bg-slate-200 hover:bg-slate-300 dark:bg-navy-800 dark:hover:bg-navy-700 text-xs text-slate-700 dark:text-slate-300"
                 >
                   Cancel
                 </button>
@@ -1303,13 +1303,13 @@ const CitizenSciencePanel: React.FC = () => {
             {activeSpreadsheet && activeSheetTab && (
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-emerald-300 font-semibold">
+                  <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
                     <i className="fas fa-check-circle mr-1"></i>
                     {activeSpreadsheet.title}
                   </span>
-                  <span className="text-gray-500">·</span>
+                  <span className="text-slate-400 dark:text-slate-500">·</span>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-gray-400">Tab:</span>
+                    <span className="text-slate-600 dark:text-slate-400">Tab:</span>
                     <select
                       value={activeSheetTab.title}
                       onChange={(e) => {
@@ -1319,7 +1319,7 @@ const CitizenSciencePanel: React.FC = () => {
                           void loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, selected);
                         }
                       }}
-                      className="bg-gray-900 border border-gray-700 rounded px-2 py-0.5 text-xs text-white"
+                      className="bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-0.5 text-xs text-slate-900 dark:text-white"
                     >
                       {activeSpreadsheet.sheets.map((tab) => (
                         <option key={tab.sheetId} value={tab.title}>
@@ -1338,7 +1338,7 @@ const CitizenSciencePanel: React.FC = () => {
                       loadObservationsForTab(token, activeSpreadsheet.spreadsheetId, activeSheetTab)
                     }
                     disabled={isLoadingObservations || !isOnline}
-                    className="text-cyan-300 hover:text-cyan-200 disabled:opacity-50"
+                    className="text-cyan-700 hover:text-cyan-800 dark:text-cyan-300 dark:hover:text-cyan-200 disabled:opacity-50"
                   >
                     <i className={`fas fa-sync mr-1 ${isLoadingObservations ? 'fa-spin' : ''}`}></i>
                     Refresh
@@ -1347,7 +1347,7 @@ const CitizenSciencePanel: React.FC = () => {
                     href={activeSpreadsheet.spreadsheetUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-cyan-300 hover:text-cyan-200 underline"
+                    className="text-cyan-700 hover:text-cyan-800 dark:text-cyan-300 dark:hover:text-cyan-200 underline"
                   >
                     Open Sheet <i className="fas fa-external-link-alt ml-1 text-[10px]"></i>
                   </a>
@@ -1362,15 +1362,15 @@ const CitizenSciencePanel: React.FC = () => {
       {(workspaceError || statusBanner) && (
         <div className="px-4 sm:px-5 pt-2.5 shrink-0 space-y-2">
           {workspaceError && (
-            <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-500/50 text-red-200 text-xs flex items-center justify-between gap-3">
+            <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-500/50 text-red-900 dark:text-red-200 text-xs flex items-center justify-between gap-3">
               <span>
-                <i className="fas fa-exclamation-circle text-red-400 mr-2"></i>
+                <i className="fas fa-exclamation-circle text-red-600 dark:text-red-400 mr-2"></i>
                 {workspaceError}
               </span>
               <button
                 type="button"
                 onClick={() => setWorkspaceError(null)}
-                className="text-red-300 hover:text-white font-bold"
+                className="text-red-700 dark:text-red-300 hover:text-red-950 dark:hover:text-white font-bold"
               >
                 &times;
               </button>
@@ -1380,16 +1380,16 @@ const CitizenSciencePanel: React.FC = () => {
             <div
               className={`p-2.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
                 statusBanner.type === 'success'
-                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
-                  : 'bg-red-950/60 border-red-500/50 text-red-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-500/50 text-red-900 dark:text-red-200'
               }`}
             >
               <span>
                 <i
                   className={`fas mr-2 ${
                     statusBanner.type === 'success'
-                      ? 'fa-check-circle text-emerald-400'
-                      : 'fa-exclamation-triangle text-red-400'
+                      ? 'fa-check-circle text-emerald-600 dark:text-emerald-400'
+                      : 'fa-exclamation-triangle text-red-600 dark:text-red-400'
                   }`}
                 ></i>
                 {statusBanner.message}
@@ -1409,14 +1409,14 @@ const CitizenSciencePanel: React.FC = () => {
       {/* Main Split Workspace */}
       <div className="flex-grow min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
         {/* Left: Observation Entry Form */}
-        <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-gray-800 p-4 sm:p-5 lg:overflow-y-auto">
+        <div className="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-navy-800 p-4 sm:p-5 lg:overflow-y-auto">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <i
                 className={`fas ${
                   editingRowNumber || editingLocalId
-                    ? 'fa-edit text-amber-400'
-                    : 'fa-plus-circle text-cyan-400'
+                    ? 'fa-edit text-amber-600 dark:text-amber-400'
+                    : 'fa-plus-circle text-cyan-600 dark:text-cyan-400'
                 }`}
               ></i>
               {editingRowNumber
@@ -1433,7 +1433,7 @@ const CitizenSciencePanel: React.FC = () => {
               <button
                 type="button"
                 onClick={resetObservationForm}
-                className="text-xs text-gray-400 hover:text-white underline"
+                className="text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white underline"
               >
                 {isEs ? 'Cancelar' : 'Cancel Edit'}
               </button>
@@ -1452,8 +1452,8 @@ const CitizenSciencePanel: React.FC = () => {
                     onClick={() => handleCategorySwitch(cat.id)}
                     className={`px-2.5 py-2 rounded-lg border text-left text-xs font-semibold transition-colors flex items-center gap-2 ${
                       active
-                        ? 'bg-gray-800 border-cyan-400 text-white'
-                        : 'bg-gray-950/50 border-gray-800 text-gray-400 hover:border-gray-700 hover:text-gray-200'
+                        ? 'bg-cyan-50 dark:bg-navy-800 border-cyan-500 dark:border-cyan-400 text-cyan-950 dark:text-white'
+                        : 'bg-slate-50 dark:bg-navy-950/50 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-navy-700 hover:text-slate-900 dark:hover:text-slate-200'
                     }`}
                   >
                     <i className={`fas ${cat.icon}`} style={{ color: cat.color }}></i>
@@ -1464,15 +1464,15 @@ const CitizenSciencePanel: React.FC = () => {
             </div>
 
             {/* Baja Sur Species Quick-Select */}
-            <div className="bg-gray-950/60 border border-gray-800 rounded-lg p-2.5">
-              <label className="block text-[11px] font-semibold text-cyan-300 mb-1">
+            <div className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+              <label className="block text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 mb-1">
                 <i className="fas fa-book-open mr-1"></i>
                 {isEs ? 'Catálogo rápido de Baja California Sur' : 'Baja Sur Species Quick-Fill'}
               </label>
               <select
                 value=""
                 onChange={(e) => handleSelectSpeciesPreset(e.target.value)}
-                className="w-full bg-gray-900 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
               >
                 <option value="">
                   {isEs
@@ -1490,7 +1490,7 @@ const CitizenSciencePanel: React.FC = () => {
             {/* Timestamp & Count */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {isEs ? 'Fecha y Hora' : 'Date & Time'}
                 </label>
                 <div className="flex gap-1.5">
@@ -1498,12 +1498,12 @@ const CitizenSciencePanel: React.FC = () => {
                     type="datetime-local"
                     value={timestamp}
                     onChange={(e) => setTimestamp(e.target.value)}
-                    className="flex-1 bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
+                    className="flex-1 bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                   />
                   <button
                     type="button"
                     onClick={() => setTimestamp(formatLocalDateTimeInput())}
-                    className="px-2.5 py-1.5 rounded-md bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs text-cyan-300"
+                    className="px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs text-cyan-700 dark:text-cyan-300"
                   >
                     {isEs ? 'Ahora' : 'Now'}
                   </button>
@@ -1511,7 +1511,7 @@ const CitizenSciencePanel: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {isEs ? 'Cantidad' : 'Count'}
                 </label>
                 <input
@@ -1520,7 +1520,7 @@ const CitizenSciencePanel: React.FC = () => {
                   max={100000}
                   value={count}
                   onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
             </div>
@@ -1528,13 +1528,13 @@ const CitizenSciencePanel: React.FC = () => {
             {/* Group & Common Name */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  {isEs ? 'Grupo' : 'Taxon Group'} <span className="text-red-400">*</span>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {isEs ? 'Grupo' : 'Taxon Group'} <span className="text-red-600 dark:text-red-400">*</span>
                 </label>
                 <select
                   value={faunaType}
                   onChange={(e) => setFaunaType(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 >
                   {groupOptions.map((g) => (
                     <option key={g} value={g}>
@@ -1548,15 +1548,15 @@ const CitizenSciencePanel: React.FC = () => {
                     value={customFaunaType}
                     onChange={(e) => setCustomFaunaType(e.target.value)}
                     placeholder={isEs ? 'Especificar grupo' : 'Specify group'}
-                    className="mt-1.5 w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                    className="mt-1.5 w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                   />
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {isEs ? 'Identificación (Nombre común)' : 'Species / Common Name'}{' '}
-                  <span className="text-red-400">*</span>
+                  <span className="text-red-600 dark:text-red-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -1564,7 +1564,7 @@ const CitizenSciencePanel: React.FC = () => {
                   onChange={(e) => setIdentification(e.target.value)}
                   placeholder={isFloraCategory ? 'e.g., Giant Cardón Cactus' : 'e.g., Humpback Whale'}
                   required
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                 />
               </div>
             </div>
@@ -1572,7 +1572,7 @@ const CitizenSciencePanel: React.FC = () => {
             {/* Scientific Name & Behavior/Phenology */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {isEs ? 'Nombre Científico' : 'Scientific Name'}
                 </label>
                 <input
@@ -1580,12 +1580,12 @@ const CitizenSciencePanel: React.FC = () => {
                   value={scientificName}
                   onChange={(e) => setScientificName(e.target.value)}
                   placeholder="e.g., Pachycereus pringlei"
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs italic text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-2 text-xs italic text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {isFloraCategory
                     ? isEs
                       ? 'Fenología / Estado'
@@ -1597,7 +1597,7 @@ const CitizenSciencePanel: React.FC = () => {
                 <select
                   value={action}
                   onChange={(e) => setAction(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 >
                   {actionOptions.map((a) => (
                     <option key={a} value={a}>
@@ -1611,7 +1611,7 @@ const CitizenSciencePanel: React.FC = () => {
                     value={customAction}
                     onChange={(e) => setCustomAction(e.target.value)}
                     placeholder="Describe..."
-                    className="mt-1.5 w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                    className="mt-1.5 w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                   />
                 )}
               </div>
@@ -1620,13 +1620,13 @@ const CitizenSciencePanel: React.FC = () => {
             {/* Habitat & Life Stage */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {isEs ? 'Hábitat' : 'Habitat'}
                 </label>
                 <select
                   value={habitat}
                   onChange={(e) => setHabitat(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 >
                   {HABITAT_OPTIONS.map((h) => (
                     <option key={h} value={h}>
@@ -1636,13 +1636,13 @@ const CitizenSciencePanel: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-300 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   {isEs ? 'Etapa / Colonia' : 'Life Stage / Stand'}
                 </label>
                 <select
                   value={lifeStageOrCondition}
                   onChange={(e) => setLifeStageOrCondition(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 >
                   {LIFE_STAGE_OPTIONS.map((ls) => (
                     <option key={ls} value={ls}>
@@ -1655,7 +1655,7 @@ const CitizenSciencePanel: React.FC = () => {
 
             {/* Field Notes */}
             <div>
-              <label className="block text-xs font-semibold text-gray-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 {isEs ? 'Notas de Campo' : 'Field Notes'}
               </label>
               <textarea
@@ -1667,14 +1667,14 @@ const CitizenSciencePanel: React.FC = () => {
                     ? 'Marcas distintivas, dirección de desplazamiento, sustrato, amenaza o disturbio...'
                     : 'Distinctive markings, heading, substrate, bloom density, threats or disturbance...'
                 }
-                className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
               />
             </div>
 
             {/* Photo Upload + Optional AI Species Assist */}
-            <div className="bg-gray-950/60 border border-gray-800 rounded-lg p-3 space-y-2.5">
+            <div className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-lg p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-cyan-300">
+                <span className="text-xs font-semibold text-cyan-700 dark:text-cyan-300">
                   <i className="fas fa-camera mr-1.5"></i>
                   {isEs ? 'Fotografía de Campo + IA opcional' : 'Field Photo & Optional AI ID'}
                 </span>
@@ -1690,7 +1690,7 @@ const CitizenSciencePanel: React.FC = () => {
                   />
                   <label
                     htmlFor="cs-photo-input"
-                    className="cursor-pointer px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200"
+                    className="cursor-pointer px-2.5 py-1 rounded bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
                   >
                     <i className="fas fa-upload mr-1"></i>
                     {photoFile ? (isEs ? 'Cambiar' : 'Change') : isEs ? 'Elegir Foto' : 'Add Photo'}
@@ -1701,7 +1701,7 @@ const CitizenSciencePanel: React.FC = () => {
                       type="button"
                       onClick={handleIdentifyWithAI}
                       disabled={isIdentifyingPhoto || !isOnline}
-                      className="px-2.5 py-1 rounded bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/40 text-xs font-semibold text-cyan-300 disabled:opacity-40"
+                      className="px-2.5 py-1 rounded bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-600/20 dark:hover:bg-cyan-600/35 border border-cyan-300 dark:border-cyan-500/40 text-xs font-semibold text-cyan-800 dark:text-cyan-300 disabled:opacity-40"
                     >
                       <i className={`fas ${isIdentifyingPhoto ? 'fa-spinner fa-spin' : 'fa-magic'} mr-1`}></i>
                       {isIdentifyingPhoto
@@ -1718,7 +1718,7 @@ const CitizenSciencePanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={clearSelectedPhoto}
-                      className="px-2 py-1 rounded bg-gray-800 hover:bg-red-900/50 text-xs text-gray-400 hover:text-red-300"
+                      className="px-2 py-1 rounded bg-slate-200 hover:bg-red-100 dark:bg-navy-800 dark:hover:bg-red-900/50 text-xs text-slate-600 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300"
                       title="Remove photo"
                     >
                       <i className="fas fa-times"></i>
@@ -1732,10 +1732,10 @@ const CitizenSciencePanel: React.FC = () => {
                   <img
                     src={photoPreviewUrl}
                     alt="Observation preview"
-                    className="w-16 h-16 rounded-md object-cover border border-gray-700"
+                    className="w-16 h-16 rounded-md object-cover border border-slate-300 dark:border-navy-700"
                   />
-                  <div className="text-xs text-gray-400 min-w-0">
-                    <p className="text-gray-200 font-medium truncate">{photoFile?.name}</p>
+                  <div className="text-xs text-slate-600 dark:text-slate-400 min-w-0">
+                    <p className="text-slate-900 dark:text-slate-200 font-medium truncate">{photoFile?.name}</p>
                     <p className="text-[11px]">
                       {isEs
                         ? 'Se guarda localmente si no hay red y se sube a Drive al sincronizar.'
@@ -1746,37 +1746,37 @@ const CitizenSciencePanel: React.FC = () => {
               )}
 
               {!photoPreviewUrl && existingPhotoUrl && (
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Attached:{' '}
                   <a
                     href={existingPhotoUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-cyan-300 underline"
+                    className="text-cyan-700 dark:text-cyan-300 underline"
                   >
                     {existingPhotoFileName || 'View Drive Photo'}
                   </a>
                 </p>
               )}
 
-              {aiError && <p className="text-xs text-amber-300">{aiError}</p>}
+              {aiError && <p className="text-xs text-amber-700 dark:text-amber-300">{aiError}</p>}
 
               {aiSuggestion && (
-                <div className="p-2.5 rounded-md bg-cyan-950/50 border border-cyan-500/40 space-y-1.5 text-xs">
+                <div className="p-2.5 rounded-md bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-300 dark:border-cyan-500/40 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-white">
+                    <span className="font-bold text-slate-900 dark:text-white">
                       {isEs ? aiSuggestion.commonNameEs : aiSuggestion.commonNameEn}{' '}
-                      <span className="italic font-normal text-cyan-300">
+                      <span className="italic font-normal text-cyan-700 dark:text-cyan-300">
                         ({aiSuggestion.scientificName})
                       </span>
                     </span>
-                    <span className="uppercase font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-900 text-cyan-300">
+                    <span className="uppercase font-mono text-[10px] px-1.5 py-0.5 rounded bg-white dark:bg-navy-900 border border-cyan-200 dark:border-navy-700 text-cyan-800 dark:text-cyan-300">
                       {aiSuggestion.confidence}
                     </span>
                   </div>
-                  <p className="text-gray-300">{aiSuggestion.bcsNotes}</p>
+                  <p className="text-slate-700 dark:text-slate-300">{aiSuggestion.bcsNotes}</p>
                   {aiSuggestion.conservationNote && (
-                    <p className="text-amber-300 text-[11px]">
+                    <p className="text-amber-800 dark:text-amber-300 text-[11px]">
                       <i className="fas fa-shield-alt mr-1"></i>
                       {aiSuggestion.conservationNote}
                     </p>
@@ -1792,7 +1792,7 @@ const CitizenSciencePanel: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setAiSuggestion(null)}
-                      className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs text-gray-300"
+                      className="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 dark:bg-navy-800 dark:hover:bg-navy-700 text-xs text-slate-700 dark:text-slate-300"
                     >
                       {isEs ? 'Descartar' : 'Dismiss'}
                     </button>
@@ -1802,16 +1802,16 @@ const CitizenSciencePanel: React.FC = () => {
             </div>
 
             {/* GPS Location & Weather Stamp */}
-            <div className="bg-gray-950/60 border border-gray-800 rounded-lg p-3 space-y-2">
+            <div className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-lg p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-cyan-300">
+                <span className="text-xs font-semibold text-cyan-700 dark:text-cyan-300">
                   <i className="fas fa-map-marker-alt mr-1.5"></i>GPS (WGS-84)
                 </span>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={captureShipGps}
-                    className="px-2 py-1 rounded bg-cyan-600/20 hover:bg-cyan-600/35 border border-cyan-500/40 text-[11px] font-semibold text-cyan-300"
+                    className="px-2 py-1 rounded bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-600/20 dark:hover:bg-cyan-600/35 border border-cyan-300 dark:border-cyan-500/40 text-[11px] font-semibold text-cyan-800 dark:text-cyan-300"
                   >
                     <i className={`fas ${operationMode === 'land' ? 'fa-truck-pickup' : 'fa-ship'} mr-1`}></i>
                     {isEs ? 'GPS Actual' : 'Current GPS'}
@@ -1819,7 +1819,7 @@ const CitizenSciencePanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={captureBrowserGps}
-                    className="px-2 py-1 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200"
+                    className="px-2 py-1 rounded bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-slate-800 dark:text-slate-200"
                   >
                     <i className="fas fa-crosshairs mr-1"></i>
                     {isEs ? 'Dispositivo' : 'Device Fix'}
@@ -1829,40 +1829,40 @@ const CitizenSciencePanel: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[11px] text-gray-400 mb-0.5">Latitude</label>
+                  <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">Latitude</label>
                   <input
                     type="number"
                     step="any"
                     value={latInput}
                     onChange={(e) => setLatInput(e.target.value)}
                     placeholder="24.321500"
-                    className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs font-mono text-white"
+                    className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-gray-400 mb-0.5">Longitude</label>
+                  <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">Longitude</label>
                   <input
                     type="number"
                     step="any"
                     value={lonInput}
                     onChange={(e) => setLonInput(e.target.value)}
                     placeholder="-110.325000"
-                    className="w-full bg-gray-900 border border-gray-700 rounded px-2 py-1.5 text-xs font-mono text-white"
+                    className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1.5 text-xs font-mono text-slate-900 dark:text-white"
                   />
                 </div>
               </div>
-              {gpsStatus && <p className="text-[11px] text-cyan-300">{gpsStatus}</p>}
+              {gpsStatus && <p className="text-[11px] text-cyan-700 dark:text-cyan-300">{gpsStatus}</p>}
 
-              <label className="flex items-center gap-2 text-xs text-gray-300 pt-1 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pt-1 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={attachWeatherStamp}
                   onChange={(e) => setAttachWeatherStamp(e.target.checked)}
-                  className="rounded border-gray-600 bg-gray-900 text-cyan-500"
+                  className="rounded border-slate-400 dark:border-navy-600 bg-white dark:bg-navy-900 text-cyan-600 dark:text-cyan-500"
                 />
                 <span>
                   {isEs ? 'Adjuntar clima actual:' : 'Auto-stamp weather:'}{' '}
-                  <span className="font-mono text-[11px] text-gray-400">
+                  <span className="font-mono text-[11px] text-slate-600 dark:text-slate-400">
                     {buildWeatherSnapshotString() || '—'}
                   </span>
                 </span>
@@ -1872,18 +1872,18 @@ const CitizenSciencePanel: React.FC = () => {
             {/* Expedition Crew Details */}
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   {isEs ? 'Observador' : 'Observer Name'}
                 </label>
                 <input
                   type="text"
                   value={observerName}
                   onChange={(e) => setObserverName(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   {operationMode === 'land'
                     ? isEs
                       ? 'Vehículo'
@@ -1896,11 +1896,11 @@ const CitizenSciencePanel: React.FC = () => {
                   type="text"
                   value={boatName}
                   onChange={(e) => setBoatName(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   {operationMode === 'land'
                     ? isEs
                       ? 'Conductor'
@@ -1913,18 +1913,18 @@ const CitizenSciencePanel: React.FC = () => {
                   type="text"
                   value={captainName}
                   onChange={(e) => setCaptainName(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   {isEs ? 'Guía / Biólogo' : 'Guide / Naturalist'}
                 </label>
                 <input
                   type="text"
                   value={guideName}
                   onChange={(e) => setGuideName(e.target.value)}
-                  className="w-full bg-gray-800 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                 />
               </div>
             </div>
@@ -1955,7 +1955,7 @@ const CitizenSciencePanel: React.FC = () => {
                   disabled={isSubmitting}
                   className={`${
                     canWriteToCloud
-                      ? 'bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-100'
+                      ? 'bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-slate-900 dark:text-slate-100'
                       : 'flex-1 bg-cyan-600 hover:bg-cyan-500 text-white'
                   } py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors disabled:opacity-50`}
                 >
@@ -1977,11 +1977,11 @@ const CitizenSciencePanel: React.FC = () => {
         <div className="lg:col-span-7 p-4 sm:p-5 flex flex-col min-h-0 lg:overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-white">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 {isEs ? 'Observaciones Registradas' : 'Recorded Field Observations'}{' '}
-                <span className="font-mono text-xs text-cyan-300">({filteredObservations.length})</span>
+                <span className="font-mono text-xs text-cyan-700 dark:text-cyan-300">({filteredObservations.length})</span>
               </h2>
-              <p className="text-[11px] text-gray-400">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 {pendingLocalSightings.length} {isEs ? 'locales/pendientes' : 'local/pending'} ·{' '}
                 {syncedSightings.length} {isEs ? 'sincronizadas en Sheets' : 'synced in Sheets'}
               </p>
@@ -1993,37 +1993,37 @@ const CitizenSciencePanel: React.FC = () => {
                 type="button"
                 onClick={() => exportObservationsCSV(filteredObservations)}
                 disabled={filteredObservations.length === 0}
-                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                className="px-2.5 py-1.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40"
                 title="Standard CSV"
               >
-                <i className="fas fa-file-csv text-emerald-400 mr-1"></i>CSV
+                <i className="fas fa-file-csv text-emerald-600 dark:text-emerald-400 mr-1"></i>CSV
               </button>
               <button
                 type="button"
                 onClick={() => exportObservationsINaturalistCSV(filteredObservations)}
                 disabled={filteredObservations.length === 0}
-                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                className="px-2.5 py-1.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40"
                 title="iNaturalist bulk import CSV"
               >
-                <i className="fas fa-leaf text-lime-400 mr-1"></i>iNaturalist
+                <i className="fas fa-leaf text-lime-600 dark:text-lime-400 mr-1"></i>iNaturalist
               </button>
               <button
                 type="button"
                 onClick={() => exportObservationsGeoJSON(filteredObservations)}
                 disabled={filteredObservations.length === 0}
-                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                className="px-2.5 py-1.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40"
                 title="GeoJSON for QGIS / GIS"
               >
-                <i className="fas fa-globe text-cyan-400 mr-1"></i>GeoJSON
+                <i className="fas fa-globe text-cyan-600 dark:text-cyan-400 mr-1"></i>GeoJSON
               </button>
               <button
                 type="button"
                 onClick={() => exportObservationsGPX(filteredObservations)}
                 disabled={filteredObservations.length === 0}
-                className="px-2.5 py-1.5 rounded bg-gray-800 hover:bg-gray-700 border border-gray-700 text-[11px] font-semibold text-gray-200 disabled:opacity-40"
+                className="px-2.5 py-1.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40"
                 title="GPX Waypoints"
               >
-                <i className="fas fa-route text-amber-400 mr-1"></i>GPX
+                <i className="fas fa-route text-amber-600 dark:text-amber-400 mr-1"></i>GPX
               </button>
             </div>
           </div>
@@ -2035,12 +2035,12 @@ const CitizenSciencePanel: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={isEs ? 'Buscar especie, hábitat, observador...' : 'Search species, habitat, observer...'}
-              className="flex-1 min-w-0 bg-gray-950 border border-gray-700 rounded-md px-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+              className="flex-1 min-w-0 bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
             />
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="bg-gray-950 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+              className="bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
             >
               <option value="ALL">{isEs ? 'Todas las categorías' : 'All Categories'}</option>
               {OBSERVATION_CATEGORIES.map((c) => (
@@ -2052,7 +2052,7 @@ const CitizenSciencePanel: React.FC = () => {
             <select
               value={filterSyncStatus}
               onChange={(e) => setFilterSyncStatus(e.target.value as 'ALL' | 'pending' | 'synced')}
-              className="bg-gray-950 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+              className="bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
             >
               <option value="ALL">{isEs ? 'Todos los estados' : 'All Status'}</option>
               <option value="pending">{isEs ? 'Pendientes / Locales' : 'Pending / Offline'}</option>
@@ -2063,9 +2063,9 @@ const CitizenSciencePanel: React.FC = () => {
           {/* Observations List */}
           <div className="flex-grow min-h-0 overflow-y-auto space-y-2.5 pr-1">
             {filteredObservations.length === 0 ? (
-              <div className="h-48 flex flex-col items-center justify-center text-gray-500 border border-dashed border-gray-800 rounded-lg p-6 text-center">
+              <div className="h-48 flex flex-col items-center justify-center text-slate-500 border border-dashed border-slate-300 dark:border-navy-800 rounded-lg p-6 text-center">
                 <i className="fas fa-binoculars text-2xl mb-2 opacity-60"></i>
-                <p className="text-sm font-medium text-gray-400">
+                <p className="text-sm font-medium text-slate-600 dark:text-slate-400">
                   {isEs ? 'Aún no hay observaciones registradas.' : 'No field observations logged yet.'}
                 </p>
                 <p className="text-xs mt-1 max-w-sm">
@@ -2080,27 +2080,27 @@ const CitizenSciencePanel: React.FC = () => {
                 return (
                   <article
                     key={obs.id}
-                    className="p-3 rounded-lg bg-gray-950/70 border border-gray-800 hover:border-gray-700 transition-colors space-y-1.5"
+                    className="p-3 rounded-lg bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 hover:border-slate-300 dark:hover:border-navy-700 transition-colors space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className="inline-flex items-center gap-1 text-[11px] font-semibold"
-                            style={{ color: catMeta?.color ?? '#22d3ee' }}
+                            style={{ color: catMeta?.color ?? '#0891b2' }}
                           >
                             <i className={`fas ${catMeta?.icon ?? 'fa-circle'}`}></i>
                             {isEs ? catMeta?.labelEs : catMeta?.labelEn}
                           </span>
-                          <span className="text-gray-600">·</span>
-                          <span className="text-sm font-bold text-white">{obs.identification}</span>
+                          <span className="text-slate-400 dark:text-slate-600">·</span>
+                          <span className="text-sm font-bold text-slate-900 dark:text-white">{obs.identification}</span>
                           {obs.scientificName && (
-                            <span className="text-xs italic text-gray-400">({obs.scientificName})</span>
+                            <span className="text-xs italic text-slate-600 dark:text-slate-400">({obs.scientificName})</span>
                           )}
-                          <span className="font-mono text-xs text-cyan-300">×{obs.count || 1}</span>
+                          <span className="font-mono text-xs text-cyan-700 dark:text-cyan-300">×{obs.count || 1}</span>
                         </div>
 
-                        <p className="text-xs text-gray-400 mt-0.5">
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                           {obs.faunaType}
                           {obs.action ? ` · ${obs.action}` : ''}
                           {obs.habitat ? ` · ${obs.habitat}` : ''}
@@ -2111,8 +2111,8 @@ const CitizenSciencePanel: React.FC = () => {
                         <span
                           className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded ${
                             obs.syncStatus === 'synced'
-                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-700/50'
-                              : 'bg-amber-950 text-amber-300 border border-amber-700/50'
+                              ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/50'
+                              : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/50'
                           }`}
                         >
                           {obs.syncStatus === 'synced' ? 'Synced' : 'Offline'}
@@ -2120,7 +2120,7 @@ const CitizenSciencePanel: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => startEditObservation(obs)}
-                          className="p-1.5 rounded bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs"
+                          className="p-1.5 rounded bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-200 dark:border-navy-700 text-slate-700 dark:text-slate-300 text-xs"
                           title="Edit"
                         >
                           <i className="fas fa-pen"></i>
@@ -2128,7 +2128,7 @@ const CitizenSciencePanel: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => requestDeleteObservation(obs)}
-                          className="p-1.5 rounded bg-gray-800 hover:bg-red-900/60 text-gray-300 hover:text-red-300 text-xs"
+                          className="p-1.5 rounded bg-white hover:bg-red-50 dark:bg-navy-800 dark:hover:bg-red-900/60 border border-slate-200 dark:border-navy-700 text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-300 text-xs"
                           title="Delete"
                         >
                           <i className="fas fa-trash"></i>
@@ -2136,30 +2136,30 @@ const CitizenSciencePanel: React.FC = () => {
                       </div>
                     </div>
 
-                    {obs.notes && <p className="text-xs text-gray-300 leading-relaxed">{obs.notes}</p>}
+                    {obs.notes && <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{obs.notes}</p>}
 
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500 font-mono">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 font-mono">
                       <span>{obs.timestamp}</span>
                       {obs.gpsCoordinates && (
                         <span>
-                          <i className="fas fa-map-pin mr-1 text-cyan-500"></i>
+                          <i className="fas fa-map-pin mr-1 text-cyan-600 dark:text-cyan-500"></i>
                           {obs.gpsCoordinates}
                         </span>
                       )}
                       {obs.observerName && <span className="font-sans">By: {obs.observerName}</span>}
-                      {obs.weatherSnapshot && <span className="font-sans text-gray-400">{obs.weatherSnapshot}</span>}
+                      {obs.weatherSnapshot && <span className="font-sans text-slate-600 dark:text-slate-400">{obs.weatherSnapshot}</span>}
                       {obs.photoUrl && (
                         <a
                           href={obs.photoUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-sans text-cyan-400 hover:underline"
+                          className="font-sans text-cyan-700 dark:text-cyan-400 hover:underline"
                         >
                           <i className="fas fa-image mr-1"></i>Photo
                         </a>
                       )}
                       {!obs.photoUrl && obs.localPhotoBlobKey && (
-                        <span className="font-sans text-amber-300">
+                        <span className="font-sans text-amber-700 dark:text-amber-300">
                           <i className="fas fa-image mr-1"></i>Local photo queued
                         </span>
                       )}
@@ -2176,22 +2176,22 @@ const CitizenSciencePanel: React.FC = () => {
       {confirmDialog && (
         <div
           onClick={() => !isSubmitting && setConfirmDialog(null)}
-          className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+          className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-md w-full max-h-full overflow-y-auto bg-gray-900 border border-gray-700 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
+            className="max-w-md w-full max-h-full overflow-y-auto bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl p-4 sm:p-5 space-y-4"
           >
             <div>
-              <h3 className="text-base font-bold text-white">{confirmDialog.title}</h3>
-              <p className="text-xs text-gray-300 mt-1">{confirmDialog.description}</p>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{confirmDialog.title}</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{confirmDialog.description}</p>
             </div>
 
-            <dl className="bg-gray-950 border border-gray-800 rounded-lg p-3 space-y-1.5 text-xs">
+            <dl className="bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 rounded-lg p-3 space-y-1.5 text-xs">
               {confirmDialog.details.map((d, idx) => (
                 <div key={idx} className="flex justify-between gap-3">
-                  <dt className="text-gray-400 shrink-0">{d.label}</dt>
-                  <dd className="text-gray-100 text-right font-medium truncate">{d.value}</dd>
+                  <dt className="text-slate-600 dark:text-slate-400 shrink-0">{d.label}</dt>
+                  <dd className="text-slate-900 dark:text-slate-100 text-right font-medium truncate">{d.value}</dd>
                 </div>
               ))}
             </dl>
@@ -2201,7 +2201,7 @@ const CitizenSciencePanel: React.FC = () => {
                 type="button"
                 onClick={() => setConfirmDialog(null)}
                 disabled={isSubmitting}
-                className="px-3.5 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-xs font-semibold text-gray-200"
+                className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
               >
                 {isEs ? 'Cancelar' : 'Cancel'}
               </button>

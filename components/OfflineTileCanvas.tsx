@@ -336,7 +336,7 @@ const OfflineTileCanvas: React.FC<OfflineTileCanvasProps> = ({
       {/* Attribution / Empty-Region Offline Prompt */}
       <div className="absolute bottom-14 left-3 z-20 flex items-center gap-2 pointer-events-auto">
         {hasOfflineImagery ? (
-          <span className="px-2 py-0.5 rounded bg-gray-950/80 border border-gray-800 text-[10px] text-gray-400">
+          <span className="px-2 py-0.5 rounded bg-white/90 dark:bg-navy-950/85 border border-slate-300 dark:border-navy-700 text-[10px] text-slate-700 dark:text-slate-300 shadow-xs">
             {renderedTileCount > 0 ? '© OpenStreetMap · OpenSeaMap' : ''}
             {renderedTileCount > 0 && renderedOverlayCount > 0 ? ' · ' : ''}
             {renderedOverlayCount > 0
@@ -352,9 +352,9 @@ const OfflineTileCanvas: React.FC<OfflineTileCanvasProps> = ({
               e.stopPropagation();
               onOpenOfflineManager();
             }}
-            className="px-2.5 py-1.5 rounded-lg bg-gray-950/90 hover:bg-gray-900 border border-cyan-500/45 text-[11px] font-semibold text-cyan-200 shadow-lg flex items-center gap-1.5 transition-colors"
+            className="px-2.5 py-1.5 rounded-lg bg-white/95 hover:bg-slate-50 dark:bg-navy-950/90 dark:hover:bg-navy-900 border border-cyan-500/50 text-[11px] font-semibold text-cyan-800 dark:text-cyan-200 shadow-lg flex items-center gap-1.5 transition-colors"
           >
-            <i className="fas fa-cloud-download-alt text-cyan-400"></i>
+            <i className="fas fa-cloud-download-alt text-cyan-600 dark:text-cyan-400"></i>
             <span>
               {isEs
                 ? 'Sin mapas offline en esta zona — Descargar o Importar'

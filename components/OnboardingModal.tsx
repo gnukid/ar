@@ -21,6 +21,8 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
     setUserRole,
     language,
     setLanguage,
+    themeMode,
+    setThemeMode,
     gpsSource,
     setGpsSource,
   } = nav;
@@ -64,27 +66,27 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
   };
 
   return (
-    <div className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-slate-900/55 dark:bg-navy-950/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
       <form
         onSubmit={handleFinish}
-        className="max-w-lg w-full max-h-full bg-gray-900 border border-gray-700 rounded-xl shadow-2xl overflow-hidden flex flex-col"
+        className="max-w-lg w-full max-h-full bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl overflow-hidden flex flex-col text-slate-900 dark:text-slate-100"
       >
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-gray-950 border-b border-gray-800 flex items-start justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 flex items-start justify-between gap-2 shrink-0">
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
               <img
                 src={OOTO_LOGO_SRC}
                 alt="Ooto Logo"
-                className="h-5 sm:h-6 w-auto object-contain brightness-0 invert"
+                className="h-5 sm:h-6 w-auto object-contain brightness-0 dark:invert"
               />
-              <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-cyan-400 border-l border-gray-800 pl-2">
+              <span className="text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-cyan-700 dark:text-cyan-400 border-l border-slate-300 dark:border-navy-800 pl-2">
                 AuraNav · Baja California Sur
               </span>
             </div>
-            <h2 className="text-base sm:text-lg font-bold text-white mt-0.5">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white mt-0.5">
               {isEs ? 'Configuración Rápida de Expedición' : 'Quick Field Expedition Setup'}
             </h2>
-            <p className="text-xs text-gray-400 mt-1">
+            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
               {isEs
                 ? 'Navegación marina y terrestre + registro sin conexión de Flora y Fauna.'
                 : 'Marine & overland navigation + offline-ready Citizen Science Flora & Fauna logging.'}
@@ -93,39 +95,73 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
           <button
             type="button"
             onClick={onClose}
-            className="text-xs text-gray-400 hover:text-white underline shrink-0"
+            className="text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white underline shrink-0"
           >
             {isEs ? 'Omitir' : 'Skip'}
           </button>
         </div>
 
         <div className="p-4 sm:p-5 space-y-3.5 sm:space-y-4 flex-1 min-h-0 overflow-y-auto">
-          {/* Language */}
-          <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-              Language / Idioma
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {(['en', 'es'] as Language[]).map((lang) => (
+          {/* Language & Display Mode */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Language / Idioma
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['en', 'es'] as Language[]).map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setLanguage(lang)}
+                    className={`py-2 px-2.5 rounded-lg border text-xs font-semibold transition-colors ${
+                      language === lang
+                        ? 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-500 dark:border-cyan-400 text-cyan-950 dark:text-white'
+                        : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {lang === 'en' ? 'English' : 'Español'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                {isEs ? 'Pantalla' : 'Display Mode'}
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
                 <button
-                  key={lang}
                   type="button"
-                  onClick={() => setLanguage(lang)}
-                  className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
-                    language === lang
-                      ? 'bg-cyan-600/20 border-cyan-400 text-white'
-                      : 'bg-gray-950 border-gray-800 text-gray-400 hover:text-gray-200'
+                  onClick={() => setThemeMode('light')}
+                  className={`py-2 px-2.5 rounded-lg border text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                    themeMode === 'light'
+                      ? 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-500 dark:border-cyan-400 text-cyan-950 dark:text-white'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
-                  {lang === 'en' ? 'English' : 'Español (MX)'}
+                  <i className="fas fa-sun text-amber-500"></i>
+                  <span>Light</span>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setThemeMode('dark')}
+                  className={`py-2 px-2.5 rounded-lg border text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                    themeMode === 'dark'
+                      ? 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-500 dark:border-cyan-400 text-cyan-950 dark:text-white'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <i className="fas fa-moon text-cyan-600 dark:text-cyan-300"></i>
+                  <span>Dark</span>
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Operation Mode */}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               {isEs ? 'Modo de Operación' : 'Operation Mode'}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -141,15 +177,15 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
                   onClick={() => setOperationMode(mode)}
                   className={`p-3 rounded-lg border text-left transition-colors ${
                     operationMode === mode
-                      ? 'bg-cyan-600/20 border-cyan-400 text-white'
-                      : 'bg-gray-950 border-gray-800 text-gray-400 hover:text-gray-200'
+                      ? 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-500 dark:border-cyan-400 text-cyan-950 dark:text-white'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   <p className="text-xs font-bold flex items-center gap-1.5">
-                    <i className={`fas ${icon} text-cyan-400`}></i>
+                    <i className={`fas ${icon} text-cyan-600 dark:text-cyan-400`}></i>
                     {label}
                   </p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">{sub}</p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">{sub}</p>
                 </button>
               ))}
             </div>
@@ -157,7 +193,7 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
 
           {/* Team Role */}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               {isEs ? 'Tu Rol en la Expedición' : 'Your Expedition Role'}
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -174,8 +210,8 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
                   onClick={() => setUserRole(role)}
                   className={`py-2 px-2 rounded-lg border text-xs font-semibold transition-colors ${
                     userRole === role
-                      ? 'bg-cyan-600/20 border-cyan-400 text-white'
-                      : 'bg-gray-950 border-gray-800 text-gray-400 hover:text-gray-200'
+                      ? 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-500 dark:border-cyan-400 text-cyan-950 dark:text-white'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {label}
@@ -186,7 +222,7 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
 
           {/* GPS Source */}
           <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
               {isEs ? 'Fuente GPS' : 'GPS Positioning Source'}
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -202,8 +238,8 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
                   onClick={() => setGpsSource(src)}
                   className={`py-2 px-3 rounded-lg border text-xs font-semibold transition-colors ${
                     gpsSource === src
-                      ? 'bg-emerald-600/20 border-emerald-400 text-white'
-                      : 'bg-gray-950 border-gray-800 text-gray-400 hover:text-gray-200'
+                      ? 'bg-emerald-50 dark:bg-emerald-600/20 border-emerald-500 dark:border-emerald-400 text-emerald-950 dark:text-white'
+                      : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   {label}
@@ -215,7 +251,7 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
           {/* Optional Crew Defaults */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <div>
-              <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {isEs ? 'Tu Nombre (Opcional)' : 'Observer Name (Optional)'}
               </label>
               <input
@@ -223,11 +259,11 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
                 value={observerName}
                 onChange={(e) => setObserverName(e.target.value)}
                 placeholder={isEs ? 'Ej. Dra. Elena' : 'e.g. Dr. Ben Carter'}
-                className="w-full bg-gray-950 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-gray-400 mb-1">
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
                 {operationMode === 'land'
                   ? isEs
                     ? 'Vehículo (Opcional)'
@@ -241,27 +277,27 @@ const OnboardingModal: React.FC<OnboardingModalProps> = ({ onClose, onOpenLegal 
                 value={unitName}
                 onChange={(e) => setUnitName(e.target.value)}
                 placeholder={operationMode === 'land' ? 'Baja 4x4 #1' : 'R/V Mar de Cortés'}
-                className="w-full bg-gray-950 border border-gray-700 rounded-md px-2.5 py-1.5 text-xs text-white"
+                className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500"
               />
             </div>
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-gray-950 border-t border-gray-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3 text-[11px] text-gray-400">
+        <div className="px-5 py-3.5 bg-slate-50 dark:bg-navy-950 border-t border-slate-200 dark:border-navy-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-400">
             {onOpenLegal && (
               <>
                 <button
                   type="button"
                   onClick={() => onOpenLegal('privacy')}
-                  className="hover:text-cyan-300 underline"
+                  className="hover:text-cyan-700 dark:hover:text-cyan-300 underline"
                 >
                   {isEs ? 'Privacidad' : 'Privacy'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenLegal('terms')}
-                  className="hover:text-cyan-300 underline"
+                  className="hover:text-cyan-700 dark:hover:text-cyan-300 underline"
                 >
                   {isEs ? 'Términos' : 'Terms'}
                 </button>

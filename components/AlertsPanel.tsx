@@ -24,12 +24,12 @@ const getAlarmIcon = (type: Alarm['type']) => {
 
 const getAlarmStyle = (type: Alarm['type']) => {
   if (type === 'geofence') {
-    return 'bg-emerald-950/70 border border-emerald-500/40 text-emerald-100';
+    return 'bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-300 dark:border-emerald-500/40 text-emerald-950 dark:text-emerald-100';
   }
   if (type === 'depth') {
-    return 'bg-amber-950/70 border border-amber-500/50 text-amber-100';
+    return 'bg-amber-50 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-500/50 text-amber-950 dark:text-amber-100';
   }
-  return 'bg-red-950/70 border border-red-500/50 text-red-100';
+  return 'bg-red-50 dark:bg-red-950/70 border border-red-300 dark:border-red-500/50 text-red-950 dark:text-red-100';
 };
 
 const AlertsPanel: React.FC<AlertsPanelProps> = ({ alarms, onAcknowledge, onClose }) => {
@@ -38,20 +38,20 @@ const AlertsPanel: React.FC<AlertsPanelProps> = ({ alarms, onAcknowledge, onClos
   return (
     <div
       onClick={onClose}
-      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-lg max-h-full overflow-hidden flex flex-col"
+        className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl w-full max-w-lg max-h-full overflow-hidden flex flex-col text-slate-900 dark:text-slate-100"
       >
-        <header className="flex justify-between items-center p-3.5 sm:p-4 border-b border-gray-800 shrink-0">
-          <h2 className="text-sm sm:text-lg font-bold text-red-400 truncate">
+        <header className="flex justify-between items-center p-3.5 sm:p-4 border-b border-slate-200 dark:border-navy-800 shrink-0">
+          <h2 className="text-sm sm:text-lg font-bold text-red-600 dark:text-red-400 truncate">
             <i className="fas fa-exclamation-triangle mr-2"></i>Active Alerts ({unacknowledgedAlarms.length})
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white text-2xl leading-none shrink-0"
+            className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-2xl leading-none shrink-0"
           >
             &times;
           </button>
@@ -79,7 +79,7 @@ const AlertsPanel: React.FC<AlertsPanelProps> = ({ alarms, onAcknowledge, onClos
                     <button
                       type="button"
                       onClick={() => onAcknowledge(alarm.id)}
-                      className="bg-gray-950/70 hover:bg-gray-950 text-white font-bold py-1.5 px-3 rounded-md text-xs shrink-0 border border-white/20"
+                      className="bg-white hover:bg-slate-100 dark:bg-navy-950/70 dark:hover:bg-navy-950 text-slate-900 dark:text-white font-bold py-1.5 px-3 rounded-md text-xs shrink-0 border border-slate-300 dark:border-white/20"
                     >
                       Ack
                     </button>
@@ -87,7 +87,7 @@ const AlertsPanel: React.FC<AlertsPanelProps> = ({ alarms, onAcknowledge, onClos
                 ))}
             </ul>
           ) : (
-            <p className="text-center text-gray-400 py-8 text-sm">No active alerts.</p>
+            <p className="text-center text-slate-500 dark:text-slate-400 py-8 text-sm">No active alerts.</p>
           )}
         </div>
       </div>

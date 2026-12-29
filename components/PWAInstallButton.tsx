@@ -41,25 +41,25 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`flex items-center justify-center gap-2 rounded-lg border border-slate-600 bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium transition-colors whitespace-nowrap shrink-0 ${
+          className={`flex items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-navy-700 bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 text-slate-800 dark:text-slate-100 font-medium transition-colors whitespace-nowrap shrink-0 ${
             compact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-xs'
           }`}
         >
-          <i className="fas fa-mobile-alt text-cyan-400"></i>
+          <i className="fas fa-mobile-alt text-cyan-600 dark:text-cyan-400"></i>
           <span>{iosLabel}</span>
         </button>
 
         {showIOSGuide && (
           <div
             onClick={() => setShowIOSGuide(false)}
-            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 sm:p-4"
+            className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm p-2 sm:p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm max-h-full overflow-y-auto rounded-xl bg-slate-900 border border-slate-700 p-5 shadow-2xl text-slate-100"
+              className="w-full max-w-sm max-h-full overflow-y-auto rounded-xl bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 p-5 shadow-2xl text-slate-900 dark:text-slate-100"
             >
-              <h3 className="text-base sm:text-lg font-semibold text-white">Install AuraNav on iPhone / iPad</h3>
-              <ol className="mt-3 space-y-2 text-xs sm:text-sm text-slate-300 list-decimal list-inside">
+              <h3 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-white">Install AuraNav on iPhone / iPad</h3>
+              <ol className="mt-3 space-y-2 text-xs sm:text-sm text-slate-700 dark:text-slate-300 list-decimal list-inside">
                 <li>Tap the <strong>Share</strong> button in the Safari toolbar.</li>
                 <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
                 <li>Tap <strong>Add</strong> for full-screen offline field use.</li>

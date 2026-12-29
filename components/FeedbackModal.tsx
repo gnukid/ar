@@ -379,26 +379,26 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
   return (
     <div
       onClick={onClose}
-      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-gray-900 border border-gray-700 rounded-xl shadow-2xl w-full max-w-xl max-h-full overflow-hidden flex flex-col"
+        className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl w-full max-w-xl max-h-full overflow-hidden flex flex-col text-slate-900 dark:text-slate-100"
       >
         {/* Header */}
-        <header className="px-5 py-4 bg-gray-950 border-b border-gray-800 flex items-center justify-between gap-3 shrink-0">
+        <header className="px-5 py-4 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <img
               src={OOTO_LOGO_SRC}
               alt="Ooto Logo"
-              className="h-6 w-auto object-contain brightness-0 invert"
+              className="h-6 w-auto object-contain brightness-0 dark:invert"
             />
-            <div className="h-5 w-px bg-gray-800" />
+            <div className="h-5 w-px bg-slate-300 dark:bg-navy-800" />
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-white leading-tight">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-tight">
                 {isEs ? 'Comentarios, Reportes y Solicitudes' : 'Feedback & Request Desk'}
               </h2>
-              <p className="text-[11px] text-gray-400">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 {isEs ? `Destino: ${FEEDBACK_RECIPIENT}` : `Routes to ${FEEDBACK_RECIPIENT}`}
               </p>
             </div>
@@ -406,7 +406,7 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white text-2xl leading-none px-1"
+            className="text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-2xl leading-none px-1"
             aria-label={isEs ? 'Cerrar' : 'Close'}
           >
             &times;
@@ -421,14 +421,16 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
               <div
                 className={`p-3.5 rounded-xl border space-y-1.5 ${
                   isSent
-                    ? 'bg-emerald-950/50 border-emerald-500/50'
-                    : 'bg-cyan-950/40 border-cyan-500/40'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-500/50'
+                    : 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-300 dark:border-cyan-500/40'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <p
                     className={`text-xs font-bold flex items-center gap-2 ${
-                      isSent ? 'text-emerald-300' : 'text-cyan-200'
+                      isSent
+                        ? 'text-emerald-800 dark:text-emerald-300'
+                        : 'text-cyan-800 dark:text-cyan-200'
                     }`}
                   >
                     <i
@@ -442,42 +444,42 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                         ? `Ticket registrado — listo para enviar a ${receipt.recipientEmail}`
                         : `Ticket logged — ready to email ${receipt.recipientEmail}`}
                   </p>
-                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-gray-950 border border-gray-700 text-gray-200">
+                  <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-200">
                     {receipt.ticketId}
                   </span>
                 </div>
-                <p className="text-[11px] text-gray-300 leading-relaxed">
+                <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
                   {receipt.emailDelivery.detail}
                 </p>
               </div>
 
               {/* Ticket Summary Card */}
-              <div className="bg-gray-950 border border-gray-800 rounded-xl p-3.5 text-xs space-y-2">
+              <div className="bg-slate-50 dark:bg-navy-950 border border-slate-200 dark:border-navy-800 rounded-xl p-3.5 text-xs space-y-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
                   <div>
-                    <span className="text-gray-500">{isEs ? 'Tipo: ' : 'Type: '}</span>
-                    <span className="text-gray-200 font-semibold">{receipt.categoryLabel}</span>
+                    <span className="text-slate-500">{isEs ? 'Tipo: ' : 'Type: '}</span>
+                    <span className="text-slate-900 dark:text-slate-200 font-semibold">{receipt.categoryLabel}</span>
                   </div>
                   <div>
-                    <span className="text-gray-500">{isEs ? 'Área: ' : 'Desk: '}</span>
-                    <span className="text-gray-200">{receipt.recipientName}</span>
+                    <span className="text-slate-500">{isEs ? 'Área: ' : 'Desk: '}</span>
+                    <span className="text-slate-800 dark:text-slate-200">{receipt.recipientName}</span>
                   </div>
                   <div>
-                    <span className="text-gray-500">{isEs ? 'De: ' : 'From: '}</span>
-                    <span className="text-gray-200">
+                    <span className="text-slate-500">{isEs ? 'De: ' : 'From: '}</span>
+                    <span className="text-slate-800 dark:text-slate-200">
                       {receipt.senderName} ({receipt.senderEmail})
                     </span>
                   </div>
                   {receipt.senderAffiliation && (
                     <div>
-                      <span className="text-gray-500">{isEs ? 'Embarcación / Rol: ' : 'Vessel / Role: '}</span>
-                      <span className="text-gray-200">{receipt.senderAffiliation}</span>
+                      <span className="text-slate-500">{isEs ? 'Embarcación / Rol: ' : 'Vessel / Role: '}</span>
+                      <span className="text-slate-800 dark:text-slate-200">{receipt.senderAffiliation}</span>
                     </div>
                   )}
                 </div>
-                <div className="pt-2 border-t border-gray-800">
-                  <div className="text-[11px] font-semibold text-white mb-1">{receipt.subject}</div>
-                  <p className="text-[11px] text-gray-300 whitespace-pre-wrap max-h-36 overflow-y-auto leading-relaxed">
+                <div className="pt-2 border-t border-slate-200 dark:border-navy-800">
+                  <div className="text-[11px] font-semibold text-slate-900 dark:text-white mb-1">{receipt.subject}</div>
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 whitespace-pre-wrap max-h-36 overflow-y-auto leading-relaxed">
                     {receipt.message}
                   </p>
                 </div>
@@ -497,10 +499,10 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                 <button
                   type="button"
                   onClick={() => void handleCopyReceipt(receipt)}
-                  className="px-3.5 py-2.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200 transition-colors"
+                  className="px-3.5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200 transition-colors"
                 >
                   <i
-                    className={`fas ${copied ? 'fa-check text-emerald-400' : 'fa-copy'} mr-1.5`}
+                    className={`fas ${copied ? 'fa-check text-emerald-600 dark:text-emerald-400' : 'fa-copy'} mr-1.5`}
                   ></i>
                   {copied
                     ? isEs
@@ -513,18 +515,18 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                 <button
                   type="button"
                   onClick={() => downloadReceiptDoc(receipt)}
-                  className="px-3.5 py-2.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-700 text-xs font-semibold text-gray-200 transition-colors"
+                  className="px-3.5 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200 transition-colors"
                 >
-                  <i className="fas fa-file-word mr-1.5 text-cyan-400"></i>
+                  <i className="fas fa-file-word mr-1.5 text-cyan-600 dark:text-cyan-400"></i>
                   {isEs ? 'Recibo (.doc)' : 'Receipt (.doc)'}
                 </button>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-gray-800">
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-navy-800">
                 <button
                   type="button"
                   onClick={handleSendAnother}
-                  className="text-xs text-gray-400 hover:text-white"
+                  className="text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
                 >
                   ← {isEs ? 'Enviar otro mensaje' : 'Send another'}
                 </button>
@@ -541,7 +543,7 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
             <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
               {/* Submission Type */}
               <div>
-                <label className="block font-semibold text-gray-300 mb-1.5">
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   {isEs ? 'Tipo de Solicitud' : 'Submission Type'}
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -552,11 +554,11 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                       onClick={() => setCategory(opt.id)}
                       className={`px-2.5 py-2 rounded-lg border text-left font-semibold transition-colors flex items-center gap-2 ${
                         category === opt.id
-                          ? 'bg-cyan-600/20 border-cyan-400 text-white'
-                          : 'bg-gray-950 border-gray-800 text-gray-400 hover:text-gray-200'
+                          ? 'bg-cyan-50 dark:bg-cyan-600/20 border-cyan-500 dark:border-cyan-400 text-cyan-950 dark:text-white'
+                          : 'bg-slate-50 dark:bg-navy-950 border-slate-200 dark:border-navy-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
-                      <i className={`fas ${opt.icon} text-cyan-400 w-3.5 text-center`}></i>
+                      <i className={`fas ${opt.icon} text-cyan-600 dark:text-cyan-400 w-3.5 text-center`}></i>
                       <span>{isEs ? opt.labelEs : opt.labelEn}</span>
                     </button>
                   ))}
@@ -565,13 +567,13 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
 
               {/* Recipient Desk Selector */}
               <div>
-                <label className="block text-gray-300 font-semibold mb-1">
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                   {isEs ? 'Equipo Destinatario' : 'Recipient Desk'}
                 </label>
                 <select
                   value={recipientDeskId}
                   onChange={(e) => setRecipientDeskId(e.target.value)}
-                  className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 >
                   {RECIPIENT_DESKS.map((desk) => (
                     <option key={desk.id} value={desk.id}>
@@ -596,7 +598,7 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
               {/* Sender Name & Reply Email */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-gray-300 font-semibold mb-1">
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                     {isEs ? 'Tu Nombre *' : 'Your Name *'}
                   </label>
                   <input
@@ -606,11 +608,11 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                     value={senderName}
                     onChange={(e) => setSenderName(e.target.value)}
                     placeholder={isEs ? 'Ej. Cap. Elena' : 'e.g. Capt. Elena'}
-                    className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                    className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-gray-300 font-semibold mb-1">
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                     {isEs ? 'Tu Correo *' : 'Reply Email *'}
                   </label>
                   <input
@@ -620,14 +622,14 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                     value={senderEmail}
                     onChange={(e) => setSenderEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                    className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                   />
                 </div>
               </div>
 
               {/* Vessel / Organization / Role (optional) */}
               <div>
-                <label className="block text-gray-400 mb-1">
+                <label className="block text-slate-600 dark:text-slate-400 mb-1">
                   {isEs
                     ? 'Embarcación, Organización o Rol (opcional)'
                     : 'Vessel, Organization, or Role (optional)'}
@@ -642,13 +644,13 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                       ? 'Ej. S/V Mar de Cortés · Capitán / Explorador'
                       : 'e.g. S/V Sea of Cortez · Captain / Overland Explorer'
                   }
-                  className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
               {/* Subject */}
               <div>
-                <label className="block text-gray-300 font-semibold mb-1">
+                <label className="block text-slate-700 dark:text-slate-300 font-semibold mb-1">
                   {isEs ? 'Asunto *' : 'Subject *'}
                 </label>
                 <input
@@ -662,17 +664,17 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                       ? 'Resumen breve del problema, idea o actualización'
                       : 'Brief summary of your issue, idea, or update request'
                   }
-                  className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
               {/* Message */}
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-gray-300 font-semibold">
+                  <label className="block text-slate-700 dark:text-slate-300 font-semibold">
                     {isEs ? 'Detalles *' : 'Details *'}
                   </label>
-                  <span className="text-[10px] text-gray-500">
+                  <span className="text-[10px] text-slate-500">
                     {message.length}/{MAX_MESSAGE_CHARS}
                   </span>
                 </div>
@@ -687,17 +689,17 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                       ? 'Cuéntanos qué ocurrió, en qué dispositivo estabas o qué te gustaría ver en AuraNav...'
                       : 'Tell us what happened, what device/browser you used, or what feature/update you would like...'
                   }
-                  className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500 resize-y"
+                  className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500 resize-y"
                 />
               </div>
 
               {/* Diagnostics Checkbox */}
-              <label className="flex items-start gap-2 text-[11px] text-gray-400 cursor-pointer">
+              <label className="flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeDiagnostics}
                   onChange={(e) => setIncludeDiagnostics(e.target.checked)}
-                  className="mt-0.5 rounded border-gray-700 bg-gray-950 text-cyan-500 focus:ring-cyan-500"
+                  className="mt-0.5 rounded border-slate-400 dark:border-navy-700 bg-white dark:bg-navy-950 text-cyan-600 dark:text-cyan-500 focus:ring-cyan-500"
                 />
                 <span>
                   {isEs
@@ -707,18 +709,18 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
               </label>
 
               {errorMsg && (
-                <p className="text-xs text-red-300 bg-red-950/60 border border-red-500/40 rounded-lg px-3 py-2">
+                <p className="text-xs text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border border-red-300 dark:border-red-500/40 rounded-lg px-3 py-2">
                   {errorMsg}
                 </p>
               )}
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-800 flex-wrap">
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-navy-800 flex-wrap">
                 <div className="flex items-center gap-3">
                   {onOpenLegal && (
                     <button
                       type="button"
                       onClick={() => onOpenLegal('privacy')}
-                      className="text-[11px] text-gray-400 hover:text-cyan-300 underline"
+                      className="text-[11px] text-slate-600 dark:text-slate-400 hover:text-cyan-700 dark:hover:text-cyan-300 underline"
                     >
                       {isEs ? 'Privacidad' : 'Privacy'}
                     </button>
@@ -726,7 +728,7 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                   <button
                     type="button"
                     onClick={handleClearFields}
-                    className="text-[11px] text-gray-400 hover:text-gray-200"
+                    className="text-[11px] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
                   >
                     {isEs ? 'Limpiar' : 'Clear'}
                   </button>
@@ -735,7 +737,7 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ onClose, onOpenLegal }) =
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-3.5 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 font-semibold text-gray-200"
+                    className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 font-semibold text-slate-800 dark:text-slate-200"
                   >
                     {isEs ? 'Cancelar' : 'Cancel'}
                   </button>

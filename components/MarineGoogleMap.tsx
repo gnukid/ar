@@ -620,10 +620,10 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
 
   if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-6 text-center">
-        <i className="fas fa-map-marked-alt text-4xl text-amber-400 mb-3"></i>
-        <p className="font-semibold text-base">Unable to load Google Maps</p>
-        <p className="text-xs text-gray-400 mt-1 max-w-sm">
+      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-navy-900 text-slate-700 dark:text-slate-300 p-6 text-center">
+        <i className="fas fa-map-marked-alt text-4xl text-amber-500 dark:text-amber-400 mb-3"></i>
+        <p className="font-semibold text-base text-slate-900 dark:text-white">Unable to load Google Maps</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-sm">
           You may be offline in the field. Switch off &ldquo;Maps On&rdquo; to use the offline chart &amp; sightings grid.
         </p>
       </div>
@@ -745,19 +745,19 @@ const MarineGoogleMap: React.FC<MarineGoogleMapProps> = (props) => {
 
   if (isLoadingConfig) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-6 text-center">
-        <i className="fas fa-spinner fa-spin text-3xl text-cyan-400 mb-3"></i>
-        <p className="text-sm text-gray-400">Connecting to Google Maps...</p>
+      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-navy-900 text-slate-700 dark:text-slate-300 p-6 text-center">
+        <i className="fas fa-spinner fa-spin text-3xl text-cyan-600 dark:text-cyan-400 mb-3"></i>
+        <p className="text-sm text-slate-600 dark:text-slate-400">Connecting to Google Maps...</p>
       </div>
     );
   }
 
   if (!apiKey) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-gray-900 text-gray-300 p-6 text-center">
-        <i className="fas fa-map text-4xl text-cyan-400 mb-3"></i>
-        <p className="font-semibold text-base">Google Maps unavailable offline</p>
-        <p className="text-xs text-gray-400 mt-1 max-w-sm">
+      <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-navy-900 text-slate-700 dark:text-slate-300 p-6 text-center">
+        <i className="fas fa-map text-4xl text-cyan-600 dark:text-cyan-400 mb-3"></i>
+        <p className="font-semibold text-base text-slate-900 dark:text-white">Google Maps unavailable offline</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-sm">
           Toggle &ldquo;Maps On&rdquo; off to use the offline chart &amp; sightings plotter.
         </p>
       </div>
