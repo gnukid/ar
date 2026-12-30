@@ -11,6 +11,7 @@ import {
   CustomMapOverlayRecord,
   GeoBounds,
   buildGoogleMapsHandoffUrl,
+  computeFitZoomForBounds,
   getAllCustomMapOverlays,
   getAllOfflineRegions,
   latLonToWorldPx,
@@ -421,22 +422,29 @@ const Dashboard: React.FC = () => {
   }, [mapSize.width, mapSize.height, screenToLatLon, view.center.lat, view.center.lon]);
 
   const handleJumpToOfflineBounds = useCallback(
-    (bounds: GeoBounds) => {
+    (bounds: GeoBounds, zoomRange?: { minZoom?: number; maxZoom?: number }) => {
       const centerLat = (bounds.north + bounds.south) / 2;
       const centerLon = (bounds.east + bounds.west) / 2;
-      const spanLon = Math.max(0.01, bounds.east - bounds.west);
-      const spanLat = Math.max(0.01, bounds.north - bounds.south);
-      const w = mapSize.width || 640;
-      const h = mapSize.height || 480;
-      const zoomLon = Math.log2((w * 360) / (spanLon * 256));
-      const zoomLat = Math.log2((h * 180) / (spanLat * 256));
-      const nextZoom = Math.max(6, Math.min(15, Math.floor(Math.min(zoomLon, zoomLat))));
+      const nextZoom = computeFitZoomForBounds(bounds, mapSize.width, mapSize.height, zoomRange);
       setIsFollowing(false);
       setVisualOptions((v) => ({ ...v, showMaps: false }));
+      setOfflineCacheVersion((v) => v + 1);
       setView({ zoom: nextZoom, center: { lat: centerLat, lon: centerLon } });
     },
     [mapSize.width, mapSize.height, setVisualOptions]
   );
+
+  const handleMapCenterChange = useCallback((nextCenter: { lat: number; lon: number }) => {
+    setView((v) => {
+      if (
+        Math.abs(v.center.lat - nextCenter.lat) < 0.0002 &&
+        Math.abs(v.center.lon - nextCenter.lon) < 0.0002
+      ) {
+        return v;
+      }
+      return { ...v, center: nextCenter };
+    });
+  }, []);
 
   const handleOfflinePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -576,6 +584,7 @@ const Dashboard: React.FC = () => {
                 onUserPan={() => setIsFollowing(false)}
                 zoom={view.zoom}
                 onZoomChange={handleMapZoomChange}
+                onCenterChange={handleMapCenterChange}
                 mapTypeId={mapTypeId}
                 onRightClickMap={handleRightClickGoogleMap}
                 onMapClick={() => {

@@ -120,9 +120,9 @@ const MapLayers: React.FC<MapLayersProps> = ({ view, mapSize, latLonToScreen }) 
 
     return (
         <g className="pointer-events-none">
-            {/* Sea Surface Effect */}
+            {/* Subtle Sea Surface Tint */}
             {visualOptions.showSurface && (
-                <rect width="100%" height="100%" fill={isLight ? "#e0f2fe" : "#0c2a4c"} opacity={isLight ? "0.45" : "0.3"} />
+                <rect width="100%" height="100%" fill={isLight ? "#e0f2fe" : "#061326"} opacity={isLight ? "0.08" : "0.14"} />
             )}
             {topography}
             {depthContours}

@@ -46,6 +46,7 @@ interface MarineGoogleMapProps {
   onUserPan: () => void;
   zoom: number;
   onZoomChange: (zoom: number) => void;
+  onCenterChange?: (center: { lat: number; lon: number }) => void;
   mapTypeId: GoogleMapTypeId;
   onRightClickMap: (x: number, y: number, lat: number, lon: number) => void;
   onMapClick: () => void;
@@ -592,6 +593,7 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
     onUserPan,
     zoom,
     onZoomChange,
+    onCenterChange,
     mapTypeId,
     onRightClickMap,
     onMapClick,
@@ -606,8 +608,18 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
       if (Number.isFinite(nextZoom) && nextZoom !== zoom) {
         onZoomChange(nextZoom);
       }
+      const center = ev.detail.center;
+      if (
+        onCenterChange &&
+        !isFollowing &&
+        center &&
+        Number.isFinite(center.lat) &&
+        Number.isFinite(center.lng)
+      ) {
+        onCenterChange({ lat: center.lat, lon: center.lng });
+      }
     },
-    [zoom, onZoomChange]
+    [zoom, onZoomChange, onCenterChange, isFollowing]
   );
 
   const mappableSightings = useMemo(

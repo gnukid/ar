@@ -169,7 +169,48 @@ export function getTileUrl(layer: OfflineTileLayer, z: number, x: number, y: num
   if (layer === 'openseamap') {
     return `https://tiles.openseamap.org/seamark/${z}/${x}/${y}.png`;
   }
-  return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`;
+}
+
+function getTileCandidateUrls(layer: OfflineTileLayer, z: number, x: number, y: number): string[] {
+  if (layer === 'openseamap') {
+    return [`https://tiles.openseamap.org/seamark/${z}/${x}/${y}.png`];
+  }
+  const otmSub = ['a', 'b', 'c'][Math.abs(x + y) % 3];
+  return [
+    `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`,
+    `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+    `https://${otmSub}.tile.opentopomap.org/${z}/${x}/${y}.png`,
+  ];
+}
+
+export function computeFitZoomForBounds(
+  bounds: GeoBounds,
+  viewportWidth: number,
+  viewportHeight: number,
+  zoomRange?: { minZoom?: number; maxZoom?: number }
+): number {
+  const w = Math.max(256, viewportWidth || 640);
+  const h = Math.max(256, viewportHeight || 480);
+
+  // Measure normalized Web Mercator span at zoom 0 (worldSize = 256px)
+  const nw = latLonToWorldPx(bounds.north, bounds.west, 0);
+  const se = latLonToWorldPx(bounds.south, bounds.east, 0);
+  const spanX = Math.max(1e-6, Math.abs(se.x - nw.x));
+  const spanY = Math.max(1e-6, Math.abs(se.y - nw.y));
+
+  // Leave a slight breathing margin so the downloaded region fills the viewport cleanly
+  const fitZoomX = Math.log2((w * 0.94) / spanX);
+  const fitZoomY = Math.log2((h * 0.94) / spanY);
+  let targetZoom = Math.round(Math.min(fitZoomX, fitZoomY));
+
+  if (typeof zoomRange?.minZoom === 'number') {
+    targetZoom = Math.max(zoomRange.minZoom, targetZoom);
+  }
+  if (typeof zoomRange?.maxZoom === 'number') {
+    targetZoom = Math.min(zoomRange.maxZoom, targetZoom);
+  }
+  return Math.max(5, Math.min(16, targetZoom));
 }
 
 export function computeTileCoordsForBounds(
@@ -352,40 +393,64 @@ export async function downloadOfflineRegion(params: {
   let failed = 0;
   let totalBytes = 0;
   let savedTiles = 0;
+  let savedBaseTiles = 0;
   const total = tasks.length;
   onProgress?.({ completed, total, failed, bytes: totalBytes });
 
-  const CONCURRENCY = 3;
+  const CONCURRENCY = 4;
   let nextIdx = 0;
+
+  const fetchValidTileBlob = async (
+    layer: OfflineTileLayer,
+    z: number,
+    x: number,
+    y: number
+  ): Promise<Blob | null> => {
+    const urls = getTileCandidateUrls(layer, z, x, y);
+    for (const url of urls) {
+      if (signal?.aborted) return null;
+      try {
+        const res = await fetch(url, { mode: 'cors', signal });
+        if (!res.ok) continue;
+        if (res.headers.get('x-blocked')) continue;
+        const contentType = (res.headers.get('content-type') || '').toLowerCase();
+        if (contentType && !contentType.startsWith('image/')) continue;
+        const blob = await res.blob();
+        if (blob.size > 0) {
+          return blob;
+        }
+      } catch (err) {
+        if (signal?.aborted) throw err;
+      }
+    }
+    return null;
+  };
 
   const worker = async () => {
     while (nextIdx < tasks.length) {
       if (signal?.aborted) return;
       const task = tasks[nextIdx++];
       try {
-        const res = await fetch(getTileUrl(task.layer, task.z, task.x, task.y), {
-          mode: 'cors',
-          signal,
-        });
-        if (!res.ok) {
+        const blob = await fetchValidTileBlob(task.layer, task.z, task.x, task.y);
+        if (!blob) {
           failed += 1;
         } else {
-          const blob = await res.blob();
-          if (blob.size > 0) {
-            const record: StoredTileRecord = {
-              key: makeTileKey(task.layer, task.z, task.x, task.y),
-              layer: task.layer,
-              z: task.z,
-              x: task.x,
-              y: task.y,
-              regionId: id,
-              blob,
-              sizeBytes: blob.size,
-              savedAt: Date.now(),
-            };
-            await runTx(TILES_STORE, 'readwrite', (store) => store.put(record));
-            totalBytes += blob.size;
-            savedTiles += 1;
+          const record: StoredTileRecord = {
+            key: makeTileKey(task.layer, task.z, task.x, task.y),
+            layer: task.layer,
+            z: task.z,
+            x: task.x,
+            y: task.y,
+            regionId: id,
+            blob,
+            sizeBytes: blob.size,
+            savedAt: Date.now(),
+          };
+          await runTx(TILES_STORE, 'readwrite', (store) => store.put(record));
+          totalBytes += blob.size;
+          savedTiles += 1;
+          if (task.layer === 'osm') {
+            savedBaseTiles += 1;
           }
         }
       } catch (err) {
@@ -405,8 +470,10 @@ export async function downloadOfflineRegion(params: {
     throw new DOMException('Download cancelled', 'AbortError');
   }
 
-  if (savedTiles === 0) {
-    throw new Error('No map tiles could be downloaded. Check your internet connection and try again.');
+  if (savedBaseTiles === 0) {
+    throw new Error(
+      'Base map tiles could not be downloaded from the tile server. Check your internet connection and try again.'
+    );
   }
 
   const regionRecord: OfflineRegionRecord = {

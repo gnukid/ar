@@ -246,8 +246,9 @@ const OfflineTileCanvas: React.FC<OfflineTileCanvasProps> = ({
             requestTileLoad(layer, tileZ, x, y);
           }
 
-          // Parent-tile fallback so zooming past downloaded zoom levels stays readable
-          for (let parentZ = tileZ - 1; parentZ >= Math.max(6, tileZ - 4); parentZ--) {
+          // Parent-tile fallback so zooming IN past downloaded zoom levels stays readable
+          let drewFallback = false;
+          for (let parentZ = tileZ - 1; parentZ >= Math.max(5, tileZ - 4); parentZ--) {
             const factor = Math.pow(2, tileZ - parentZ);
             const px = Math.floor(x / factor);
             const py = Math.floor(y / factor);
@@ -269,19 +270,55 @@ const OfflineTileCanvas: React.FC<OfflineTileCanvasProps> = ({
                 tilePixelSize + 0.5
               );
               if (countTowardsStatus) cachedTilesDrawn += 1;
+              drewFallback = true;
               break;
             }
             if (!tileCacheRef.current.has(parentKey)) {
               requestTileLoad(layer, parentZ, px, py);
             }
           }
+
+          if (drewFallback) continue;
+
+          // Child-tile fallback so zooming OUT 1–2 levels below a saved region's minZoom still displays cached tiles
+          for (let childDelta = 1; childDelta <= 2; childDelta++) {
+            const childZ = tileZ + childDelta;
+            if (childZ > 15) break;
+            const factor = Math.pow(2, childDelta);
+            const subTileSize = tilePixelSize / factor;
+            let drewAnyChild = false;
+            for (let cxOffset = 0; cxOffset < factor; cxOffset++) {
+              for (let cyOffset = 0; cyOffset < factor; cyOffset++) {
+                const cx = x * factor + cxOffset;
+                const cy = y * factor + cyOffset;
+                const childKey = makeTileKey(layer, childZ, cx, cy);
+                const childImg = tileCacheRef.current.get(childKey);
+                if (childImg) {
+                  ctx.drawImage(
+                    childImg,
+                    dx + cxOffset * subTileSize,
+                    dy + cyOffset * subTileSize,
+                    subTileSize + 0.5,
+                    subTileSize + 0.5
+                  );
+                  drewAnyChild = true;
+                } else if (!tileCacheRef.current.has(childKey)) {
+                  requestTileLoad(layer, childZ, cx, cy);
+                }
+              }
+            }
+            if (drewAnyChild) {
+              if (countTowardsStatus) cachedTilesDrawn += 1;
+              break;
+            }
+          }
         }
       }
     };
 
-    // 1. Draw cached OpenStreetMap base tiles with subtle maritime dark-mode contrast
+    // 1. Draw cached offline base tiles crisply
     ctx.save();
-    ctx.globalAlpha = 0.88;
+    ctx.globalAlpha = 1;
     drawLayer('osm', true);
     ctx.restore();
 
@@ -337,7 +374,7 @@ const OfflineTileCanvas: React.FC<OfflineTileCanvasProps> = ({
       <div className="absolute bottom-14 left-3 z-20 flex items-center gap-2 pointer-events-auto">
         {hasOfflineImagery ? (
           <span className="px-2 py-0.5 rounded bg-white/90 dark:bg-navy-950/85 border border-slate-300 dark:border-navy-700 text-[10px] text-slate-700 dark:text-slate-300 shadow-xs">
-            {renderedTileCount > 0 ? '© OpenStreetMap · OpenSeaMap' : ''}
+            {renderedTileCount > 0 ? '© Esri · OpenSeaMap' : ''}
             {renderedTileCount > 0 && renderedOverlayCount > 0 ? ' · ' : ''}
             {renderedOverlayCount > 0
               ? isEs

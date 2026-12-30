@@ -26,7 +26,7 @@ interface OfflineMapsModalProps {
   currentZoom: number;
   activeWaypoint?: { name: string; lat: number; lon: number } | null;
   onClose: () => void;
-  onJumpToBounds: (bounds: GeoBounds) => void;
+  onJumpToBounds: (bounds: GeoBounds, zoomRange?: { minZoom?: number; maxZoom?: number }) => void;
   onOfflineDataChanged: () => void;
 }
 
@@ -520,7 +520,10 @@ const OfflineMapsModal: React.FC<OfflineMapsModalProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              onJumpToBounds(preset.bounds);
+                              onJumpToBounds(preset.bounds, {
+                                minZoom: saved?.minZoom ?? preset.minZoom,
+                                maxZoom: saved?.maxZoom ?? preset.maxZoom,
+                              });
                               onClose();
                             }}
                             className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-200 font-semibold"
@@ -585,17 +588,36 @@ const OfflineMapsModal: React.FC<OfflineMapsModalProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            onJumpToBounds(r.bounds);
+                            onJumpToBounds(r.bounds, { minZoom: r.minZoom, maxZoom: r.maxZoom });
                             onClose();
                           }}
-                          className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-200 font-semibold"
+                          className="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold"
                         >
                           {isEs ? 'Ver' : 'View'}
                         </button>
                         <button
                           type="button"
+                          disabled={Boolean(downloadingId) || !isOnline}
+                          onClick={() =>
+                            void handleStartDownload({
+                              id: r.id,
+                              name: r.name,
+                              bounds: r.bounds,
+                              minZoom: r.minZoom,
+                              maxZoom: r.maxZoom,
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-200 disabled:opacity-50"
+                          title={isEs ? 'Volver a descargar mosaicos' : 'Re-download cached tiles'}
+                        >
+                          <i className="fas fa-sync-alt"></i>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(downloadingId)}
                           onClick={() => void handleDeleteRegion(r.id)}
                           className="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-950/70 dark:hover:bg-red-900 border border-red-300 dark:border-red-800/60 text-red-700 dark:text-red-200"
+                          title={isEs ? 'Eliminar región' : 'Delete region'}
                         >
                           <i className="fas fa-trash-alt"></i>
                         </button>
@@ -898,8 +920,8 @@ const OfflineMapsModal: React.FC<OfflineMapsModalProps> = ({
         <footer className="px-5 py-3 bg-slate-50 dark:bg-navy-950 border-t border-slate-200 dark:border-navy-800 flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400 shrink-0">
           <span>
             {isEs
-              ? 'Mosaicos: © OpenStreetMap · OpenSeaMap (guardados localmente en tu navegador)'
-              : 'Map tiles: © OpenStreetMap · OpenSeaMap (stored locally on your device)'}
+              ? 'Mosaicos: © Esri · OpenSeaMap (guardados localmente en tu navegador)'
+              : 'Map tiles: © Esri · OpenSeaMap (stored locally on your device)'}
           </span>
           <button
             type="button"
