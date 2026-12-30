@@ -43,6 +43,7 @@ function detectStandaloneLegalRoute(): LegalTab | null {
   const p = window.location.pathname.toLowerCase().replace(/\/+$/, '');
   if (p === '/privacy' || p === '/privacy-policy') return 'privacy';
   if (p === '/terms' || p === '/terms-of-service') return 'terms';
+  if (p === '/limited-use' || p === '/google-limited-use') return 'limited-use';
   return null;
 }
 import {

@@ -940,8 +940,8 @@ Rules:
     });
   });
 
-  // Serve standalone, crawler-readable HTML for /privacy and /terms (Google OAuth & Play/Web review)
-  const resolveStaticLegalFile = (doc: 'privacy' | 'terms'): string | null => {
+  // Serve standalone, crawler-readable HTML for /privacy, /terms, and /limited-use (Google OAuth & Play/Web review)
+  const resolveStaticLegalFile = (doc: 'privacy' | 'terms' | 'limited-use'): string | null => {
     const candidates = [
       path.resolve(__dirname, 'dist', doc, 'index.html'),
       path.resolve(__dirname, '..', 'dist', doc, 'index.html'),
@@ -964,6 +964,16 @@ Rules:
 
   app.get(['/terms', '/terms/', '/terms-of-service', '/terms.html'], (_req: Request, res: Response, next: NextFunction) => {
     const filePath = resolveStaticLegalFile('terms');
+    if (filePath) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.sendFile(filePath);
+      return;
+    }
+    next();
+  });
+
+  app.get(['/limited-use', '/limited-use/', '/google-limited-use', '/limited-use.html'], (_req: Request, res: Response, next: NextFunction) => {
+    const filePath = resolveStaticLegalFile('limited-use');
     if (filePath) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.sendFile(filePath);

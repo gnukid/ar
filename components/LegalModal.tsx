@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Language } from '../types';
 
-export type LegalTab = 'privacy' | 'terms';
+export type LegalTab = 'privacy' | 'terms' | 'limited-use';
 
 interface LegalModalProps {
   initialTab?: LegalTab;
@@ -72,7 +72,7 @@ const LegalModal: React.FC<LegalModalProps> = ({
 
       {/* Tab Switcher + Direct Review Link */}
       <div className="px-5 py-2.5 bg-slate-50/70 dark:bg-navy-950/70 border-b border-slate-200 dark:border-navy-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('privacy')}
@@ -84,6 +84,18 @@ const LegalModal: React.FC<LegalModalProps> = ({
           >
             <i className="fas fa-user-shield"></i>
             <span>{isEs ? 'Política de Privacidad' : 'Privacy Policy'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('limited-use')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              activeTab === 'limited-use'
+                ? 'bg-cyan-600 text-white'
+                : 'bg-white dark:bg-navy-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-navy-800 border border-slate-300 dark:border-navy-800'
+            }`}
+          >
+            <i className="fas fa-check-circle"></i>
+            <span>{isEs ? 'Uso Limitado (Google)' : 'Limited Use'}</span>
           </button>
           <button
             type="button"
@@ -99,10 +111,20 @@ const LegalModal: React.FC<LegalModalProps> = ({
           </button>
         </div>
         <a
-          href={activeTab === 'privacy' ? '/privacy' : '/terms'}
+          href={
+            activeTab === 'privacy'
+              ? '/privacy'
+              : activeTab === 'limited-use'
+                ? '/limited-use'
+                : '/terms'
+          }
           className="text-[11px] font-mono text-cyan-700 hover:text-cyan-800 dark:text-cyan-400 dark:hover:text-cyan-300 underline"
         >
-          {activeTab === 'privacy' ? '/privacy' : '/terms'}
+          {activeTab === 'privacy'
+            ? '/privacy'
+            : activeTab === 'limited-use'
+              ? '/limited-use'
+              : '/terms'}
         </a>
       </div>
 
@@ -169,27 +191,61 @@ const LegalModal: React.FC<LegalModalProps> = ({
               </ul>
             </section>
 
-            <section className="space-y-2 p-4 rounded-xl bg-cyan-50 dark:bg-cyan-950/35 border border-cyan-300 dark:border-cyan-500/30">
+            <section
+              id="limited-use"
+              className="space-y-2.5 p-4 rounded-xl bg-cyan-50 dark:bg-cyan-950/35 border border-cyan-300 dark:border-cyan-500/30"
+            >
               <h2 className="text-base font-bold text-cyan-900 dark:text-cyan-200">
                 {isEs
                   ? '3. Uso de APIs de Google y Política de Uso Limitado'
                   : '3. Google API Services & Limited Use Disclosure'}
               </h2>
+              <p className="font-semibold text-slate-900 dark:text-white bg-white dark:bg-navy-900 border border-cyan-200 dark:border-cyan-500/30 rounded-lg px-3.5 py-2.5">
+                &ldquo;The use of raw or derived user data received from Workspace APIs will adhere to the{' '}
+                <a
+                  href="https://developers.google.com/terms/api-services-user-data-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cyan-700 dark:text-cyan-300 underline"
+                >
+                  Google User Data Policy
+                </a>
+                , including the Limited Use requirements.&rdquo;
+              </p>
+              <p>
+                {isEs
+                  ? 'AuraNav confirma de manera afirmativa que el uso de todos los datos de usuario sin procesar o derivados recibidos o sincronizados mediante APIs de Google Workspace — incluidas las contribuciones de observaciones de campo y fotografías subidas — cumple estrictamente con la Política de Datos de Usuario de los Servicios API de Google, incluidos los requisitos de Uso Limitado.'
+                  : 'AuraNav affirmatively confirms that all raw and derived user data received from or synchronized through Google Workspace APIs—specifically including user contributions of field observations and uploaded photos—strictly adheres to the Google API Services User Data Policy, including the Limited Use requirements.'}
+              </p>
               <p>
                 {isEs
                   ? 'AuraNav solicita únicamente el permiso no sensible de Google Drive (https://www.googleapis.com/auth/drive.file), que limita el acceso exclusivamente a las hojas de cálculo de Google Sheets y fotos de avistamientos que tú creas o abres dentro de AuraNav. AuraNav nunca lee, modifica ni elimina otros archivos de tu Google Drive.'
                   : 'AuraNav requests only the non-sensitive Google Drive per-file scope (https://www.googleapis.com/auth/drive.file), which restricts access strictly to the Google Sheets logs and sighting photos that you create or open inside AuraNav. AuraNav never reads, modifies, or deletes any other files in your Google Drive.'}
               </p>
-              <p className="font-medium text-cyan-950 dark:text-cyan-100">
-                {isEs
-                  ? 'El uso y la transferencia por parte de AuraNav de la información recibida de las APIs de Google a cualquier otra aplicación cumple estrictamente con la Política de Datos de Usuario de los Servicios API de Google, incluidos los requisitos de Uso Limitado.'
-                  : "AuraNav's use and transfer to any other app of information received from Google APIs strictly adheres to the Google API Services User Data Policy, including the Limited Use requirements."}
-              </p>
               <p>
                 {isEs
                   ? 'Toda creación, modificación, eliminación o sincronización en Google Sheets/Drive requiere tu confirmación explícita dentro de la aplicación. No utilizamos datos de Google Workspace para publicidad, perfiles comerciales ni entrenamiento de modelos de IA.'
-                  : 'Every creation, update, deletion, or bulk sync to Google Sheets or Drive requires your explicit in-app confirmation. We never use Google Workspace data for advertising, data brokering, or training generalized AI models.'}
+                  : 'Every creation, update, deletion, or bulk sync of observations or uploaded photos to Google Sheets or Drive requires your explicit in-app confirmation. We never use Google Workspace data for advertising, data brokering, or training generalized AI/ML models.'}
               </p>
+              <div className="pt-1 flex flex-wrap items-center gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('limited-use')}
+                  className="text-cyan-800 dark:text-cyan-300 font-semibold underline hover:opacity-80"
+                >
+                  {isEs
+                    ? 'Ver Declaración Completa de Uso Limitado'
+                    : 'View Full Limited Use Compliance Statement'}
+                </button>
+                <a
+                  href="/limited-use"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-cyan-700 dark:text-cyan-400 underline hover:opacity-80"
+                >
+                  /limited-use
+                </a>
+              </div>
             </section>
 
             <section className="space-y-2">
@@ -211,6 +267,111 @@ const LegalModal: React.FC<LegalModalProps> = ({
                 {isEs
                   ? 'No vendemos tus datos personales. Puedes cerrar sesión, borrar tus datos locales desde el navegador o la aplicación, eliminar tus hojas de cálculo directamente en tu Google Drive y revocar el acceso de AuraNav en cualquier momento desde https://myaccount.google.com/permissions. Para solicitar asistencia o eliminación de datos, escríbenos a ootoout@gmail.com.'
                   : 'We do not sell your personal information. You may sign out, clear local device data at any time, delete your AuraNav spreadsheets directly in your Google Drive, and revoke AuraNav access anytime at https://myaccount.google.com/permissions. For privacy inquiries or deletion requests, email ootoout@gmail.com.'}
+              </p>
+            </section>
+          </>
+        ) : activeTab === 'limited-use' ? (
+          <>
+            <section className="space-y-3 p-4 sm:p-5 rounded-xl bg-cyan-50 dark:bg-cyan-950/35 border border-cyan-300 dark:border-cyan-500/30">
+              <h2 className="text-base font-bold text-cyan-900 dark:text-cyan-200">
+                {isEs
+                  ? 'Declaración Afirmativa de Cumplimiento de Uso Limitado (Google Workspace)'
+                  : 'Affirmative Statement of Compliance — Google Workspace Limited Use Requirements'}
+              </h2>
+              <p className="font-semibold text-slate-900 dark:text-white bg-white dark:bg-navy-900 border border-cyan-200 dark:border-cyan-500/30 rounded-lg px-4 py-3 text-sm leading-relaxed">
+                &ldquo;The use of raw or derived user data received from Workspace APIs will adhere to the{' '}
+                <a
+                  href="https://developers.google.com/terms/api-services-user-data-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cyan-700 dark:text-cyan-300 underline"
+                >
+                  Google User Data Policy
+                </a>
+                , including the Limited Use requirements.&rdquo;
+              </p>
+              <p>
+                {isEs
+                  ? 'AuraNav por Ooto confirma expresamente que todos los datos de usuario sin procesar o derivados recibidos de o sincronizados con las APIs de Google Workspace — específicamente las contribuciones de observaciones de campo de Ciencia Ciudadana (especies, coordenadas, fecha/hora y notas de hábitat o comportamiento) y las fotografías subidas por los usuarios — cumplen estrictamente con la Política de Datos de Usuario de los Servicios API de Google, incluidos los requisitos de Uso Limitado.'
+                  : 'AuraNav by Ooto affirmatively confirms that all raw and derived user data received from or synchronized through Google Workspace APIs—specifically covering user contributions of Citizen Science field observations (species, coordinates, timestamps, habitat and behavior notes) and uploaded photos—strictly complies with the Google API Services User Data Policy, including the Limited Use requirements.'}
+              </p>
+            </section>
+
+            <section className="space-y-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                {isEs
+                  ? 'Cómo AuraNav Protege tus Observaciones Contribuidas y Fotos Subidas'
+                  : 'How AuraNav Protects Contributed Observations & Uploaded Photos'}
+              </h2>
+              <ul className="list-disc pl-5 space-y-2">
+                <li>
+                  <strong className="text-slate-900 dark:text-white">
+                    {isEs ? 'Alcance mínimo por archivo (drive.file):' : 'Minimal Per-File Scope Only (drive.file):'}
+                  </strong>{' '}
+                  {isEs
+                    ? 'AuraNav solicita únicamente el alcance no sensible https://www.googleapis.com/auth/drive.file. El acceso está restringido estrictamente a las hojas de Google Sheets y fotos de avistamientos que el usuario crea o abre dentro de AuraNav. AuraNav no puede ver, leer, modificar ni eliminar ningún otro archivo de Google Drive.'
+                    : 'AuraNav requests only the non-sensitive https://www.googleapis.com/auth/drive.file scope. Access is restricted strictly to the specific Google Sheets logs and uploaded sighting photo files created or explicitly opened by the user inside AuraNav. AuraNav cannot browse, read, modify, or delete any other files in Google Drive.'}
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">
+                    {isEs ? 'Contribuciones iniciadas únicamente por el usuario:' : 'User-Initiated Contributions Only:'}
+                  </strong>{' '}
+                  {isEs
+                    ? 'Cada registro de observación enviado a Google Sheets o fotografía subida a Google Drive se ejecuta solo cuando el usuario lo inicia y confirma explícitamente dentro de la aplicación.'
+                    : 'Saving an observation row to Google Sheets, uploading a sighting photo to Google Drive, updating a record, or syncing queued offline entries occurs exclusively when initiated and confirmed by the user inside AuraNav.'}
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">
+                    {isEs ? 'Sin publicidad ni venta de datos:' : 'No Advertising or Data Brokering:'}
+                  </strong>{' '}
+                  {isEs
+                    ? 'Los datos de Google Workspace, las observaciones contribuidas y las fotografías subidas nunca se venden, alquilan ni transfieren a terceros con fines publicitarios, comerciales o de perfilado.'
+                    : 'Raw or derived Workspace data, contributed observations, and uploaded photos are never sold, rented, shared with data brokers, or used for targeted advertising or commercial profiling.'}
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">
+                    {isEs ? 'Sin entrenamiento de modelos de IA generalizados:' : 'No Generalized AI / ML Training:'}
+                  </strong>{' '}
+                  {isEs
+                    ? 'AuraNav no utiliza datos sin procesar ni derivados recibidos de APIs de Google Workspace — incluidas observaciones y fotografías almacenadas en Google Sheets o Google Drive — para entrenar modelos generalizados de inteligencia artificial o aprendizaje automático.'
+                    : 'AuraNav does not use raw or derived user data received from Google Workspace APIs—including contributed observations or uploaded photos stored in Google Sheets or Google Drive—to develop, improve, or train generalized AI/ML models.'}
+                </li>
+                <li>
+                  <strong className="text-slate-900 dark:text-white">
+                    {isEs ? 'Control total y revocación inmediata:' : 'Full User Ownership & Instant Revocation:'}
+                  </strong>{' '}
+                  {isEs
+                    ? 'Conservas la propiedad total de tus observaciones y fotos y puedes eliminar archivos directamente en Google Drive o revocar el acceso en cualquier momento desde https://myaccount.google.com/permissions.'
+                    : 'You retain 100% ownership of your observations and uploaded photos and may delete files directly in Google Drive or revoke AuraNav OAuth access anytime at https://myaccount.google.com/permissions.'}
+                </li>
+              </ul>
+            </section>
+
+            <section className="space-y-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                {isEs ? 'Enlaces Oficiales de Verificación' : 'Official Reference & Standalone Link'}
+              </h2>
+              <p>
+                {isEs
+                  ? 'Enlace directo en el sitio web de la aplicación: '
+                  : 'Direct standalone web page for verification: '}
+                <a
+                  href="/limited-use"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-cyan-700 dark:text-cyan-300 underline"
+                >
+                  /limited-use
+                </a>{' '}
+                ·{' '}
+                <a
+                  href="https://developers.google.com/terms/api-services-user-data-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-cyan-700 dark:text-cyan-300 underline"
+                >
+                  Google API Services User Data Policy
+                </a>
               </p>
             </section>
           </>

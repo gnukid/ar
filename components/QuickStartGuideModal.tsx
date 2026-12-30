@@ -252,20 +252,26 @@ const QuickStartGuideModal: React.FC<QuickStartGuideModalProps> = ({
         {
           id: 'resources',
           number: '06',
-          shortTitle: 'Legal y Soporte',
-          title: 'Privacidad, Términos, Comentarios y Contacto',
+          shortTitle: 'Uso Limitado y Legal',
+          title: 'Declaración de Uso Limitado (Google), Privacidad, Términos y Contacto',
           summary:
-            'Acceso directo a políticas de AuraNav, reporte de mejoras o fallas y correo de contacto.',
+            'Cumplimiento de Requisitos de Uso Limitado de Google Workspace para observaciones y fotos subidas, políticas y contacto.',
           icon: 'fa-life-ring',
           points: [
             {
               code: '6.1',
+              heading: 'Declaración Afirmativa de Uso Limitado (Observaciones y Fotos Subidas)',
+              detail:
+                'AuraNav cumple estrictamente con la Política de Datos de Usuario de los Servicios API de Google, incluidos los requisitos de Uso Limitado, para todas las contribuciones de observaciones de campo y fotografías subidas mediante Google Sheets y Google Drive.',
+            },
+            {
+              code: '6.2',
               heading: 'Política de Privacidad y Términos de Servicio',
               detail:
                 'Consulta cómo AuraNav protege tus datos de ubicación, registros locales y permisos opcionales de Google Workspace, así como las condiciones de uso en campo.',
             },
             {
-              code: '6.2',
+              code: '6.3',
               heading: 'Formulario de Comentarios y Soporte Directo',
               detail:
                 'Envía sugerencias, reportes de especies o problemas técnicos mediante el Formulario de Comentarios integrado, o escribe directamente a ootoout@gmail.com.',
@@ -461,20 +467,26 @@ const QuickStartGuideModal: React.FC<QuickStartGuideModalProps> = ({
         {
           id: 'resources',
           number: '06',
-          shortTitle: 'Links & Contact',
-          title: 'Privacy, Terms, Feedback & Direct Contact',
+          shortTitle: 'Limited Use & Links',
+          title: 'Limited Use Compliance, Privacy, Terms & Contact',
           summary:
-            'Review AuraNav policies, submit field feedback or feature requests, or email our team directly.',
+            'Affirmative Google Workspace Limited Use disclosure for contributed observations and uploaded photos, plus policies and contact.',
           icon: 'fa-life-ring',
           points: [
             {
               code: '6.1',
+              heading: 'Google Workspace Limited Use Compliance (Observations & Uploaded Photos)',
+              detail:
+                'AuraNav strictly complies with the Google API Services User Data Policy, including the Limited Use requirements, for all user-contributed field observations and uploaded photos synced via Google Sheets and Google Drive.',
+            },
+            {
+              code: '6.2',
               heading: 'Privacy Policy & Terms of Service',
               detail:
                 'Inspect how AuraNav handles device GPS coordinates, offline local storage, and optional Google Workspace sync permissions, along with full Terms of Service.',
             },
             {
-              code: '6.2',
+              code: '6.3',
               heading: 'Feedback Form & Direct Email Support',
               detail:
                 'Use the built-in Feedback Form to report bugs, suggest Baja Sur layers, or share expedition feedback—or reach Ooto directly via email at ootoout@gmail.com.',
@@ -619,6 +631,14 @@ const QuickStartGuideModal: React.FC<QuickStartGuideModalProps> = ({
               <p className="px-2.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 {isEs ? 'Enlaces Rápidos' : 'Quick Links'}
               </p>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('limited-use')}
+                className="w-full text-left px-2.5 py-1.5 rounded-md text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-navy-800 hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors flex items-center gap-2"
+              >
+                <i className="fas fa-check-circle w-3.5 text-center text-cyan-600 dark:text-cyan-400"></i>
+                <span>{isEs ? 'Uso Limitado (Google)' : 'Limited Use Statement'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => onOpenLegal('privacy')}
@@ -784,53 +804,127 @@ const QuickStartGuideModal: React.FC<QuickStartGuideModalProps> = ({
                         )}
 
                         {section.id === 'resources' && (
-                          <div className="pt-1 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => onOpenLegal('privacy')}
-                              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
+                          <div className="space-y-3 pt-1">
+                            {/* Affirmative Google Workspace Limited Use Statement */}
+                            <div
+                              id="quickstart-limited-use-statement"
+                              className="rounded-xl bg-cyan-50/90 dark:bg-cyan-950/40 border border-cyan-300 dark:border-cyan-500/40 p-3.5 sm:p-4 space-y-2"
                             >
-                              <span className="flex items-center gap-2">
-                                <i className="fas fa-user-shield text-cyan-600 dark:text-cyan-400"></i>
-                                <span>{isEs ? 'Política de Privacidad' : 'Privacy Policy'}</span>
-                              </span>
-                              <i className="fas fa-arrow-right text-[11px] text-slate-400"></i>
-                            </button>
+                              <div className="flex items-start justify-between gap-2 flex-wrap">
+                                <h4 className="text-xs sm:text-sm font-bold text-cyan-900 dark:text-cyan-200 flex items-center gap-1.5">
+                                  <i className="fas fa-shield-alt text-cyan-700 dark:text-cyan-400"></i>
+                                  <span>
+                                    {isEs
+                                      ? 'Declaración Afirmativa — Requisitos de Uso Limitado de Google Workspace'
+                                      : 'Affirmative Compliance Statement — Google Workspace Limited Use'}
+                                  </span>
+                                </h4>
+                                <a
+                                  href="/limited-use"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[11px] font-mono text-cyan-800 dark:text-cyan-300 underline hover:opacity-80 shrink-0"
+                                >
+                                  /limited-use <i className="fas fa-external-link-alt text-[9px] ml-0.5"></i>
+                                </a>
+                              </div>
 
-                            <button
-                              type="button"
-                              onClick={() => onOpenLegal('terms')}
-                              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
-                            >
-                              <span className="flex items-center gap-2">
-                                <i className="fas fa-file-contract text-cyan-600 dark:text-cyan-400"></i>
-                                <span>{isEs ? 'Términos de Servicio' : 'Terms of Service'}</span>
-                              </span>
-                              <i className="fas fa-arrow-right text-[11px] text-slate-400"></i>
-                            </button>
+                              <p className="text-xs sm:text-[13px] font-semibold text-slate-900 dark:text-white bg-white dark:bg-navy-900 border border-cyan-200 dark:border-cyan-500/30 rounded-lg px-3 py-2.5 leading-relaxed">
+                                &ldquo;The use of raw or derived user data received from Workspace APIs will adhere to the{' '}
+                                <a
+                                  href="https://developers.google.com/terms/api-services-user-data-policy"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-cyan-700 dark:text-cyan-300 underline"
+                                >
+                                  Google User Data Policy
+                                </a>
+                                , including the Limited Use requirements.&rdquo;
+                              </p>
 
-                            <button
-                              type="button"
-                              onClick={onOpenFeedback}
-                              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
-                            >
-                              <span className="flex items-center gap-2">
-                                <i className="fas fa-comment-dots text-cyan-600 dark:text-cyan-400"></i>
-                                <span>{isEs ? 'Abrir Formulario de Comentarios' : 'Open Feedback Form'}</span>
-                              </span>
-                              <i className="fas fa-arrow-right text-[11px] text-slate-400"></i>
-                            </button>
+                              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                {isEs
+                                  ? 'Esta declaración afirmativa aplica a todas las contribuciones de observaciones de campo (avistamientos, coordenadas y notas) y fotografías subidas por los usuarios hacia sus propios archivos de Google Sheets y Google Drive mediante el alcance restringido drive.file. AuraNav nunca vende estos datos ni los usa para publicidad o entrenamiento de modelos de IA.'
+                                  : 'This affirmative disclosure applies to all user contributions of field observations (sightings, coordinates, and notation) and uploaded photos synced to your own Google Sheets and Google Drive files via the restricted drive.file scope. AuraNav never sells this data or uses it for advertising or generalized AI/ML training.'}
+                              </p>
 
-                            <a
-                              href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('AuraNav Support & Field Inquiry')}`}
-                              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/70 border border-cyan-300 dark:border-cyan-500/50 text-xs font-semibold text-cyan-900 dark:text-cyan-200 transition-colors"
-                            >
-                              <span className="flex items-center gap-2 min-w-0">
-                                <i className="fas fa-envelope text-cyan-700 dark:text-cyan-400 shrink-0"></i>
-                                <span className="truncate">{CONTACT_EMAIL}</span>
-                              </span>
-                              <i className="fas fa-external-link-alt text-[10px] shrink-0"></i>
-                            </a>
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenLegal('limited-use')}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-colors"
+                                >
+                                  <i className="fas fa-check-circle"></i>
+                                  <span>
+                                    {isEs
+                                      ? 'Abrir Declaración de Uso Limitado'
+                                      : 'View Full Limited Use Statement'}
+                                  </span>
+                                </button>
+                                <a
+                                  href="/limited-use"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-navy-900 hover:bg-slate-100 dark:hover:bg-navy-800 border border-cyan-300 dark:border-cyan-500/40 text-xs font-semibold text-cyan-900 dark:text-cyan-200 transition-colors"
+                                >
+                                  <i className="fas fa-external-link-alt text-[10px]"></i>
+                                  <span>
+                                    {isEs
+                                      ? 'Página Pública (/limited-use)'
+                                      : 'Public Web Link (/limited-use)'}
+                                  </span>
+                                </a>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onOpenLegal('privacy')}
+                                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <i className="fas fa-user-shield text-cyan-600 dark:text-cyan-400"></i>
+                                  <span>{isEs ? 'Política de Privacidad' : 'Privacy Policy'}</span>
+                                </span>
+                                <i className="fas fa-arrow-right text-[11px] text-slate-400"></i>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => onOpenLegal('terms')}
+                                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <i className="fas fa-file-contract text-cyan-600 dark:text-cyan-400"></i>
+                                  <span>{isEs ? 'Términos de Servicio' : 'Terms of Service'}</span>
+                                </span>
+                                <i className="fas fa-arrow-right text-[11px] text-slate-400"></i>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={onOpenFeedback}
+                                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-navy-900 dark:hover:bg-navy-800 border border-slate-200 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-100 transition-colors"
+                              >
+                                <span className="flex items-center gap-2">
+                                  <i className="fas fa-comment-dots text-cyan-600 dark:text-cyan-400"></i>
+                                  <span>{isEs ? 'Abrir Formulario de Comentarios' : 'Open Feedback Form'}</span>
+                                </span>
+                                <i className="fas fa-arrow-right text-[11px] text-slate-400"></i>
+                              </button>
+
+                              <a
+                                href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('AuraNav Support & Field Inquiry')}`}
+                                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/70 border border-cyan-300 dark:border-cyan-500/50 text-xs font-semibold text-cyan-900 dark:text-cyan-200 transition-colors"
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <i className="fas fa-envelope text-cyan-700 dark:text-cyan-400 shrink-0"></i>
+                                  <span className="truncate">{CONTACT_EMAIL}</span>
+                                </span>
+                                <i className="fas fa-external-link-alt text-[10px] shrink-0"></i>
+                              </a>
+                            </div>
                           </div>
                         )}
 
@@ -858,6 +952,14 @@ const QuickStartGuideModal: React.FC<QuickStartGuideModalProps> = ({
         {/* Footer: Legal, Feedback, Email Contact & Iterative Step Controls */}
         <footer className="px-4 sm:px-6 py-3 bg-slate-50 dark:bg-navy-950 border-t border-slate-200 dark:border-navy-800 flex flex-wrap items-center justify-between gap-3 shrink-0 text-xs">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600 dark:text-slate-400">
+            <button
+              type="button"
+              onClick={() => onOpenLegal('limited-use')}
+              className="text-cyan-700 dark:text-cyan-300 hover:underline font-semibold"
+            >
+              {isEs ? 'Uso Limitado' : 'Limited Use'}
+            </button>
+            <span aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => onOpenLegal('privacy')}
