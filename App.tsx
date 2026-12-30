@@ -20,6 +20,8 @@ import {
   TrackRecording,
   SurveyTransect,
   QuickSightingDraftCoord,
+  MapPickTarget,
+  PickedMapCoord,
 } from './types';
 import Dashboard from './components/Dashboard';
 import RoutePlanner from './components/RoutePlanner';
@@ -177,6 +179,10 @@ const App: React.FC = () => {
     detectStandaloneLegalRoute()
   );
   const [quickSightingCoord, setQuickSightingCoord] = useState<QuickSightingDraftCoord | null>(null);
+  const [mapPickTarget, setMapPickTarget] = useState<MapPickTarget | null>(null);
+  const [citizenSciencePickedCoord, setCitizenSciencePickedCoord] = useState<PickedMapCoord | null>(
+    null
+  );
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
     if (detectStandaloneLegalRoute()) return false;
     try {
@@ -332,13 +338,31 @@ const App: React.FC = () => {
     setActiveRoute(route);
   };
 
-  const addWaypointAtCoord = (lat: number, lon: number, name?: string) => {
-    if (!activeRoute) return;
+  const addWaypointAtCoord = (lat: number, lon: number, name?: string, notes?: string) => {
+    const cleanName = name?.trim();
+    const cleanNotes = notes?.trim();
+    if (!activeRoute) {
+      const newWaypoint: Waypoint = {
+        id: `wp-${Date.now()}`,
+        name: cleanName || 'WP 1',
+        lat,
+        lon,
+        ...(cleanNotes ? { notes: cleanNotes } : {}),
+      };
+      updateRoute({
+        id: `route-custom-${Date.now()}`,
+        name: operationMode === 'land' ? 'Custom Land Route' : 'Custom Marine Route',
+        mode: operationMode,
+        waypoints: [newWaypoint],
+      });
+      return;
+    }
     const newWaypoint: Waypoint = {
       id: `wp-${Date.now()}`,
-      name: name || `WP ${activeRoute.waypoints.length + 1}`,
+      name: cleanName || `WP ${activeRoute.waypoints.length + 1}`,
       lat,
       lon,
+      ...(cleanNotes ? { notes: cleanNotes } : {}),
     };
     updateRoute({ ...activeRoute, waypoints: [...activeRoute.waypoints, newWaypoint] });
   };
@@ -476,11 +500,11 @@ const App: React.FC = () => {
     return () => clearInterval(logInterval);
   }, []);
 
-  const addManualLogNote = (note: string) => {
+  const addManualLogNote = (note: string, coords?: QuickSightingDraftCoord) => {
     const entry: LogEntry = {
       timestamp: Date.now(),
-      lat: ownShip.lat,
-      lon: ownShip.lon,
+      lat: coords ? coords.lat : ownShip.lat,
+      lon: coords ? coords.lon : ownShip.lon,
       sog: ownShip.sog,
       cog: ownShip.cog,
       depth: ownShip.depth,
@@ -627,7 +651,52 @@ const App: React.FC = () => {
     mobConfirmOpen ||
     anchorModalOpen;
 
+  const startMapPick = useCallback((target: MapPickTarget) => {
+    setIsAlertsPanelOpen(false);
+    setIsNavLogOpen(false);
+    setIsSettingsOpen(false);
+    setIsFeedbackOpen(false);
+    setIsHelpGuideOpen(false);
+    setLegalModalTab(null);
+    setMobConfirmOpen(false);
+    setAnchorModalOpen(false);
+    setMapPickTarget(target);
+    setActiveView('dashboard');
+  }, []);
+
+  const cancelMapPick = useCallback(() => {
+    setMapPickTarget((prev) => {
+      if (prev === 'citizen_science') {
+        setActiveView('science');
+      }
+      return null;
+    });
+  }, []);
+
+  const completeMapPick = useCallback((lat: number, lon: number) => {
+    setMapPickTarget((prev) => {
+      if (prev === 'quick_sighting') {
+        setQuickSightingCoord({ lat, lon });
+      } else if (prev === 'citizen_science') {
+        setCitizenSciencePickedCoord({ lat, lon, ts: Date.now() });
+        setActiveView('science');
+      }
+      return null;
+    });
+  }, []);
+
+  const clearCitizenSciencePickedCoord = useCallback(() => {
+    setCitizenSciencePickedCoord(null);
+  }, []);
+
+  const openCitizenScienceAtCoord = useCallback((coords: QuickSightingDraftCoord) => {
+    setMapPickTarget(null);
+    setCitizenSciencePickedCoord({ lat: coords.lat, lon: coords.lon, ts: Date.now() });
+    setActiveView('science');
+  }, []);
+
   const toggleView = (view: 'dashboard' | 'route' | 'science' | 'safety') => {
+    setMapPickTarget(null);
     if (hasOpenOverlay) {
       closeAllOverlays();
       setActiveView(view);
@@ -787,6 +856,13 @@ const App: React.FC = () => {
     removeLocalSighting,
     openQuickSighting: (coords) =>
       setQuickSightingCoord(coords ?? { lat: ownShip.lat, lon: ownShip.lon }),
+    mapPickTarget,
+    startMapPick,
+    cancelMapPick,
+    completeMapPick,
+    citizenSciencePickedCoord,
+    clearCitizenSciencePickedCoord,
+    openCitizenScienceAtCoord,
     activeTrack,
     savedTracks,
     startTrackRecording,
@@ -1149,7 +1225,11 @@ const App: React.FC = () => {
           <main className="flex-grow bg-white dark:bg-navy-900 min-w-0 overflow-hidden transition-colors duration-150">
             {activeView === 'dashboard' && <Dashboard />}
             {activeView === 'route' && <RoutePlanner />}
-            {activeView === 'science' && <CitizenSciencePanel />}
+            {(activeView === 'science' || mapPickTarget === 'citizen_science') && (
+              <div className={activeView === 'science' ? 'h-full w-full' : 'hidden'}>
+                <CitizenSciencePanel />
+              </div>
+            )}
             {activeView === 'safety' && <SafetyBrmPanel />}
           </main>
         </div>
@@ -1196,10 +1276,15 @@ const App: React.FC = () => {
           />
         )}
         {quickSightingCoord && (
-          <QuickSightingModal
-            coord={quickSightingCoord}
-            onClose={() => setQuickSightingCoord(null)}
-          />
+          <div className={mapPickTarget === 'quick_sighting' ? 'hidden' : ''}>
+            <QuickSightingModal
+              coord={quickSightingCoord}
+              onClose={() => {
+                setQuickSightingCoord(null);
+                setMapPickTarget((prev) => (prev === 'quick_sighting' ? null : prev));
+              }}
+            />
+          </div>
         )}
         {showOnboarding && (
           <OnboardingModal

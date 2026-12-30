@@ -47,33 +47,48 @@ const calculateBearing = (lat1: number, lon1: number, lat2: number, lon2: number
 const ContextMenu: React.FC<{
   x: number;
   y: number;
-  canAddWaypoint: boolean;
   isEs: boolean;
   onAddWaypoint: () => void;
+  onMarkPointHere: () => void;
   onLogSightingHere: () => void;
-}> = ({ x, y, canAddWaypoint, isEs, onAddWaypoint, onLogSightingHere }) => (
+  onOpenScienceHere: () => void;
+}> = ({ x, y, isEs, onAddWaypoint, onMarkPointHere, onLogSightingHere, onOpenScienceHere }) => (
   <div
-    className="fixed z-50 bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-lg shadow-2xl overflow-hidden min-w-[185px]"
-    style={{ top: Math.min(y, window.innerHeight - 110), left: Math.min(x, window.innerWidth - 200) }}
+    className="fixed z-50 bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-lg shadow-2xl overflow-hidden min-w-[215px]"
+    style={{ top: Math.min(y, window.innerHeight - 175), left: Math.min(x, window.innerWidth - 225) }}
   >
     <button
       type="button"
-      onClick={onLogSightingHere}
-      className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-900 dark:text-white hover:bg-cyan-600 hover:text-white transition-colors"
+      onClick={onMarkPointHere}
+      className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-900 dark:text-white hover:bg-amber-500 hover:text-slate-950 transition-colors"
     >
-      <i className="fas fa-binoculars mr-2 text-cyan-600 dark:text-cyan-300"></i>
-      {isEs ? 'Registrar Avistamiento Aquí' : 'Log Sighting Here'}
+      <i className="fas fa-pen-nib mr-2 text-amber-600 dark:text-amber-400"></i>
+      {isEs ? 'Marcar Punto / Nota de Campo' : 'Mark Point / Field Note'}
     </button>
-    {canAddWaypoint && (
-      <button
-        type="button"
-        onClick={onAddWaypoint}
-        className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-navy-800 border-t border-slate-200 dark:border-navy-800 transition-colors"
-      >
-        <i className="fas fa-plus-circle mr-2 text-fuchsia-600 dark:text-fuchsia-400"></i>
-        {isEs ? 'Agregar Punto de Ruta' : 'Add Waypoint Here'}
-      </button>
-    )}
+    <button
+      type="button"
+      onClick={onAddWaypoint}
+      className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-navy-800 border-t border-slate-200 dark:border-navy-800 transition-colors"
+    >
+      <i className="fas fa-plus-circle mr-2 text-fuchsia-600 dark:text-fuchsia-400"></i>
+      {isEs ? 'Agregar Punto de Ruta' : 'Add Waypoint Here'}
+    </button>
+    <button
+      type="button"
+      onClick={onLogSightingHere}
+      className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-navy-800 border-t border-slate-200 dark:border-navy-800 transition-colors"
+    >
+      <i className="fas fa-binoculars mr-2 text-cyan-600 dark:text-cyan-400"></i>
+      {isEs ? 'Avistamiento Rápido Aquí' : 'Quick-Mark Sighting Here'}
+    </button>
+    <button
+      type="button"
+      onClick={onOpenScienceHere}
+      className="block w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-navy-800 border-t border-slate-200 dark:border-navy-800 transition-colors"
+    >
+      <i className="fas fa-leaf mr-2 text-emerald-600 dark:text-emerald-400"></i>
+      {isEs ? 'Flora y Fauna (Formulario)' : 'Flora & Fauna Quick-Fill'}
+    </button>
   </div>
 );
 
@@ -117,6 +132,15 @@ const MobMarker: React.FC<{ x: number; y: number }> = ({ x, y }) => (
     <line x1="0" y1="8" x2="0" y2="16" stroke="#ef4444" strokeWidth="3" />
     <line x1="-16" y1="0" x2="-8" y2="0" stroke="#ef4444" strokeWidth="3" />
     <line x1="8" y1="0" x2="16" y2="0" stroke="#ef4444" strokeWidth="3" />
+  </g>
+);
+
+const PinnedPointSvgMarker: React.FC<{ x: number; y: number }> = ({ x, y }) => (
+  <g transform={`translate(${x}, ${y})`}>
+    <circle r="10" fill="rgba(245, 158, 11, 0.25)" stroke="#f59e0b" strokeWidth="2" />
+    <line x1="0" y1="0" x2="0" y2="-16" stroke="#f59e0b" strokeWidth="2.5" />
+    <circle cx="0" cy="-22" r="9" fill="#f59e0b" stroke="#ffffff" strokeWidth="2" />
+    <circle cx="0" cy="-22" r="3" fill="#0f172a" />
   </g>
 );
 
@@ -259,6 +283,10 @@ const Dashboard: React.FC = () => {
   const [offlineCacheVersion, setOfflineCacheVersion] = useState(0);
   const [savedOfflineRegionsCount, setSavedOfflineRegionsCount] = useState(0);
   const [customOverlays, setCustomOverlays] = useState<CustomMapOverlayRecord[]>([]);
+  const [pinnedPoint, setPinnedPoint] = useState<{ lat: number; lon: number } | null>(null);
+  const [pinWaypointName, setPinWaypointName] = useState('');
+  const [pinFieldNote, setPinFieldNote] = useState('');
+  const [pinFeedback, setPinFeedback] = useState<string | null>(null);
   const offlineDragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -343,12 +371,18 @@ const Dashboard: React.FC = () => {
     cancelMob,
     alarms,
     addWaypointAtCoord,
+    addManualLogNote,
     visualOptions,
     setVisualOptions,
     weather,
     allSightings,
     activeProtectedZones,
     openQuickSighting,
+    mapPickTarget,
+    startMapPick,
+    cancelMapPick,
+    completeMapPick,
+    openCitizenScienceAtCoord,
     activeTrack,
     startTrackRecording,
     stopTrackRecording,
@@ -358,6 +392,28 @@ const Dashboard: React.FC = () => {
   const isEs = language === 'es';
   const isLand = operationMode === 'land';
   const isLight = themeMode === 'light';
+  const isPointerMode = mapPickTarget !== null;
+
+  useEffect(() => {
+    if (mapPickTarget === 'quick_sighting' || mapPickTarget === 'citizen_science') {
+      setPinnedPoint(null);
+      setContextMenu(null);
+      setIsMapOptionsOpen(false);
+    }
+  }, [mapPickTarget]);
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      if (mapPickTarget) {
+        cancelMapPick();
+      } else if (pinnedPoint) {
+        setPinnedPoint(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mapPickTarget, pinnedPoint, cancelMapPick]);
 
   // Default map type gently when switching Marine <-> Land
   useEffect(() => {
@@ -480,12 +536,34 @@ const Dashboard: React.FC = () => {
     }
   };
 
+  const handleMapPointSelect = useCallback(
+    (lat: number, lon: number) => {
+      setContextMenu(null);
+      setIsMapOptionsOpen(false);
+      if (mapPickTarget === 'quick_sighting' || mapPickTarget === 'citizen_science') {
+        completeMapPick(lat, lon);
+        return;
+      }
+      setPinnedPoint({ lat, lon });
+      setPinWaypointName('');
+      setPinFieldNote('');
+      setPinFeedback(null);
+      completeMapPick(lat, lon);
+    },
+    [mapPickTarget, completeMapPick]
+  );
+
   const handleOfflinePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = offlineDragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     offlineDragRef.current = null;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (!drag.moved && isPointerMode && mapContainerRef.current) {
+      const rect = mapContainerRef.current.getBoundingClientRect();
+      const { lat, lon } = screenToLatLon(e.clientX - rect.left, e.clientY - rect.top);
+      handleMapPointSelect(lat, lon);
     }
   };
 
@@ -531,11 +609,48 @@ const Dashboard: React.FC = () => {
     setContextMenu(null);
   };
 
+  const handleMarkPointAtMenu = () => {
+    if (contextMenu) {
+      setPinnedPoint({ lat: contextMenu.lat, lon: contextMenu.lon });
+      setPinWaypointName('');
+      setPinFieldNote('');
+      setPinFeedback(null);
+    }
+    setContextMenu(null);
+  };
+
   const handleLogSightingAtMenu = () => {
     if (contextMenu) {
       openQuickSighting({ lat: contextMenu.lat, lon: contextMenu.lon });
     }
     setContextMenu(null);
+  };
+
+  const handleOpenScienceAtMenu = () => {
+    if (contextMenu) {
+      openCitizenScienceAtCoord({ lat: contextMenu.lat, lon: contextMenu.lon });
+    }
+    setContextMenu(null);
+  };
+
+  const handlePinAddWaypoint = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinnedPoint) return;
+    addWaypointAtCoord(pinnedPoint.lat, pinnedPoint.lon, pinWaypointName.trim() || undefined);
+    setPinWaypointName('');
+    setPinFeedback(isEs ? 'Punto de ruta agregado al trayecto.' : 'Waypoint added to active route.');
+  };
+
+  const handlePinAddFieldNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pinnedPoint || !pinFieldNote.trim()) return;
+    addManualLogNote(pinFieldNote.trim(), { lat: pinnedPoint.lat, lon: pinnedPoint.lon });
+    setPinFieldNote('');
+    setPinFeedback(
+      isEs
+        ? 'Nota de campo guardada en la Bitácora con este GPS.'
+        : 'Field note saved to Expedition Log at this GPS.'
+    );
   };
 
   const handleZoom = (direction: 'in' | 'out') => {
@@ -591,6 +706,9 @@ const Dashboard: React.FC = () => {
                   setContextMenu(null);
                   setIsMapOptionsOpen(false);
                 }}
+                isPointerMode={isPointerMode}
+                pinnedPoint={pinnedPoint}
+                onMapPointSelect={handleMapPointSelect}
               />
               {visualOptions.showWeatherOverlay && mapSize.width > 0 && (
                 <svg
@@ -609,7 +727,9 @@ const Dashboard: React.FC = () => {
           ) : (
             mapSize.width > 0 && (
               <div
-                className="w-full h-full relative select-none touch-none cursor-grab active:cursor-grabbing"
+                className={`w-full h-full relative select-none touch-none ${
+                  isPointerMode ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'
+                }`}
                 onPointerDown={handleOfflinePointerDown}
                 onPointerMove={handleOfflinePointerMove}
                 onPointerUp={handleOfflinePointerUp}
@@ -781,6 +901,13 @@ const Dashboard: React.FC = () => {
                   />
                 )}
 
+                {pinnedPoint && (
+                  <PinnedPointSvgMarker
+                    x={latLonToScreen(pinnedPoint.lat, pinnedPoint.lon).x}
+                    y={latLonToScreen(pinnedPoint.lat, pinnedPoint.lon).y}
+                  />
+                )}
+
                 <OwnShipMarker
                   x={ownShipPos.x}
                   y={ownShipPos.y}
@@ -792,6 +919,44 @@ const Dashboard: React.FC = () => {
             )
           )}
         </div>
+
+        {/* Active Map Pointer / Coordinate Picker Banner */}
+        {isPointerMode && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-24px)] bg-white/95 dark:bg-navy-950/95 backdrop-blur-md border border-amber-400 dark:border-amber-400/70 rounded-lg shadow-2xl px-3 py-2 flex items-center gap-2.5 text-xs text-slate-900 dark:text-slate-100"
+          >
+            <i
+              className={`fas shrink-0 ${
+                mapPickTarget === 'quick_sighting'
+                  ? 'fa-binoculars text-cyan-600 dark:text-cyan-400'
+                  : mapPickTarget === 'citizen_science'
+                    ? 'fa-leaf text-emerald-600 dark:text-emerald-400'
+                    : 'fa-pen-nib text-amber-600 dark:text-amber-400'
+              }`}
+            ></i>
+            <span className="font-semibold leading-snug">
+              {mapPickTarget === 'quick_sighting'
+                ? isEs
+                  ? 'Toca el mapa para asignar GPS al Avistamiento Rápido'
+                  : 'Click or tap the map to set GPS for Quick-Mark Sighting'
+                : mapPickTarget === 'citizen_science'
+                  ? isEs
+                    ? 'Toca el mapa para asignar GPS al formulario de Flora y Fauna'
+                    : 'Click or tap the map to set GPS for Flora & Fauna form'
+                  : isEs
+                    ? 'Toca cualquier punto del mapa para fijar un marcador'
+                    : 'Click or tap anywhere on the map to drop a point'}
+            </span>
+            <button
+              type="button"
+              onClick={cancelMapPick}
+              className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shrink-0"
+            >
+              {isEs ? 'Cancelar' : 'Cancel'}
+            </button>
+          </div>
+        )}
 
         {/* Top-Left: Compact GPS Fix HUD & Active Protected Area Alert */}
         <div className="absolute top-2.5 sm:top-3 left-2.5 sm:left-3 z-20 flex flex-col gap-2 max-w-[calc(100%-108px)] sm:max-w-[320px] pointer-events-none">
@@ -1177,7 +1342,125 @@ const Dashboard: React.FC = () => {
           )}
         </div>
 
-        {/* Bottom-Left: 1-Tap Quick-Mark Sighting & Track Recording */}
+        {/* Marked Point Action Card */}
+        {pinnedPoint && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-14 sm:bottom-16 left-2.5 sm:left-3 z-30 w-[345px] max-w-[calc(100%-20px)] bg-white/98 dark:bg-navy-900/98 backdrop-blur-md border border-amber-400/80 dark:border-amber-500/60 rounded-xl shadow-2xl overflow-hidden text-slate-900 dark:text-slate-100"
+          >
+            <div className="px-3 py-2 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <i className="fas fa-map-pin text-amber-600 dark:text-amber-400"></i>
+                  <span>{isEs ? 'Punto Marcado' : 'Marked Map Point'}</span>
+                </p>
+                <p className="text-[11px] font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
+                  WGS-84: {pinnedPoint.lat.toFixed(5)}, {pinnedPoint.lon.toFixed(5)}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinnedPoint(null);
+                    startMapPick('pin');
+                  }}
+                  title={isEs ? 'Mover punto' : 'Reposition point'}
+                  className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  <i className="fas fa-pen-nib mr-1 text-amber-600 dark:text-amber-400"></i>
+                  {isEs ? 'Mover' : 'Move'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPinnedPoint(null)}
+                  aria-label="Close"
+                  className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white text-lg leading-none px-1.5"
+                >
+                  &times;
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3 space-y-2.5 text-xs">
+              {pinFeedback && (
+                <div className="px-2.5 py-1.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-200 text-[11px] font-semibold flex items-center gap-1.5">
+                  <i className="fas fa-check-circle text-emerald-600 dark:text-emerald-400 shrink-0"></i>
+                  <span>{pinFeedback}</span>
+                </div>
+              )}
+
+              {/* Add Waypoint */}
+              <form onSubmit={handlePinAddWaypoint} className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={pinWaypointName}
+                  onChange={(e) => setPinWaypointName(e.target.value)}
+                  placeholder={isEs ? 'Nombre de waypoint (opcional)' : 'Waypoint name (optional)'}
+                  className="flex-1 min-w-0 bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-fuchsia-500"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1.5 rounded-md bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <i className="fas fa-plus-circle mr-1"></i>
+                  {isEs ? 'Waypoint' : 'Add Waypoint'}
+                </button>
+              </form>
+
+              {/* Add Field Note */}
+              <form onSubmit={handlePinAddFieldNote} className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={pinFieldNote}
+                  onChange={(e) => setPinFieldNote(e.target.value)}
+                  placeholder={
+                    isEs ? 'Nota de campo en esta posición...' : 'Field note at this position...'
+                  }
+                  className="flex-1 min-w-0 bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                />
+                <button
+                  type="submit"
+                  disabled={!pinFieldNote.trim()}
+                  className="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 dark:bg-cyan-700 dark:hover:bg-cyan-600 text-white font-semibold whitespace-nowrap shrink-0 disabled:opacity-40 transition-colors"
+                >
+                  <i className="fas fa-sticky-note mr-1"></i>
+                  {isEs ? 'Nota' : 'Field Note'}
+                </button>
+              </form>
+
+              {/* Send GPS to Sighting / Citizen Science */}
+              <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-200 dark:border-navy-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pinnedPoint;
+                    setPinnedPoint(null);
+                    openQuickSighting({ lat: target.lat, lon: target.lon });
+                  }}
+                  className="px-2.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <i className="fas fa-binoculars"></i>
+                  <span>{isEs ? 'Avistamiento Rápido' : 'Quick-Mark Sighting'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pinnedPoint;
+                    setPinnedPoint(null);
+                    openCitizenScienceAtCoord({ lat: target.lat, lon: target.lon });
+                  }}
+                  className="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <i className="fas fa-leaf"></i>
+                  <span>{isEs ? 'Flora y Fauna' : 'Flora & Fauna Form'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Bottom-Left: 1-Tap Quick-Mark Sighting, Pen/Point Tool & Track Recording */}
         <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 z-20 flex flex-wrap items-center gap-1.5 sm:gap-2 max-w-[calc(100%-60px)]">
           <button
             type="button"
@@ -1189,6 +1472,49 @@ const Dashboard: React.FC = () => {
           >
             <i className="fas fa-binoculars"></i>
             <span>{isEs ? 'Marcar Avistamiento' : 'Mark Sighting'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (mapPickTarget === 'pin') {
+                cancelMapPick();
+              } else {
+                setPinnedPoint(null);
+                setContextMenu(null);
+                setIsMapOptionsOpen(false);
+                startMapPick('pin');
+              }
+            }}
+            aria-pressed={mapPickTarget === 'pin'}
+            title={
+              isEs
+                ? 'Apunta en el mapa para asignar waypoint, nota de campo o GPS de avistamiento'
+                : 'Point on map to assign a waypoint, field note, or sighting GPS'
+            }
+            className={`px-2.5 sm:px-3 py-2 rounded-lg text-xs sm:text-sm font-bold shadow-xl border flex items-center gap-1.5 transition-colors ${
+              mapPickTarget === 'pin'
+                ? 'bg-amber-500 hover:bg-amber-400 border-amber-300 text-slate-950'
+                : 'bg-white/95 hover:bg-slate-100 dark:bg-navy-950/90 dark:hover:bg-navy-800 border-slate-300 dark:border-navy-700 text-slate-800 dark:text-slate-100'
+            }`}
+          >
+            <i
+              className={`fas ${
+                mapPickTarget === 'pin'
+                  ? 'fa-times'
+                  : 'fa-pen-nib text-amber-600 dark:text-amber-400'
+              }`}
+            ></i>
+            <span>
+              {mapPickTarget === 'pin'
+                ? isEs
+                  ? 'Cancelar Pin'
+                  : 'Cancel Pin'
+                : isEs
+                  ? 'Marcar Punto'
+                  : 'Mark Point'}
+            </span>
           </button>
 
           <button
@@ -1254,10 +1580,11 @@ const Dashboard: React.FC = () => {
           <ContextMenu
             x={contextMenu.x}
             y={contextMenu.y}
-            canAddWaypoint={Boolean(activeRoute)}
             isEs={isEs}
             onAddWaypoint={handleAddWaypoint}
+            onMarkPointAtMenu={handleMarkPointAtMenu}
             onLogSightingHere={handleLogSightingAtMenu}
+            onOpenScienceHere={handleOpenScienceAtMenu}
           />
         )}
       </div>

@@ -47,7 +47,15 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
   const nav = useContext(NavigationContext);
   if (!nav) return null;
 
-  const { operationMode, language, weather, isOnline, upsertLocalSighting, setActiveView } = nav;
+  const {
+    operationMode,
+    language,
+    weather,
+    isOnline,
+    upsertLocalSighting,
+    startMapPick,
+    openCitizenScienceAtCoord,
+  } = nav;
   const isEs = language === 'es';
 
   const initialCat: ObservationCategory =
@@ -174,9 +182,24 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
                 {isEs ? 'Marcador Rápido de Avistamiento' : 'Quick-Mark Field Sighting'}
               </span>
             </h3>
-            <p className="text-[10px] sm:text-[11px] font-mono text-cyan-700 dark:text-cyan-300 mt-0.5 truncate">
-              WGS-84: {coord.lat.toFixed(5)}, {coord.lon.toFixed(5)}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+              <p className="text-[10px] sm:text-[11px] font-mono text-cyan-700 dark:text-cyan-300 truncate">
+                WGS-84: {coord.lat.toFixed(5)}, {coord.lon.toFixed(5)}
+              </p>
+              <button
+                type="button"
+                onClick={() => startMapPick('quick_sighting')}
+                className="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 dark:bg-amber-600/20 dark:hover:bg-amber-600/35 border border-amber-300 dark:border-amber-500/40 text-[10px] sm:text-[11px] font-semibold text-amber-900 dark:text-amber-200 transition-colors shrink-0"
+                title={
+                  isEs
+                    ? 'Apuntar en el mapa para cambiar la posición GPS'
+                    : 'Point on map to assign sighting GPS coordinates'
+                }
+              >
+                <i className="fas fa-pen-nib mr-1 text-amber-600 dark:text-amber-400"></i>
+                {isEs ? 'Elegir en Mapa' : 'Pick on Map'}
+              </button>
+            </div>
           </div>
           <button
             type="button"
@@ -354,7 +377,7 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
               type="button"
               onClick={() => {
                 onClose();
-                setActiveView('science');
+                openCitizenScienceAtCoord(coord);
               }}
               className="text-[11px] sm:text-xs text-cyan-700 dark:text-cyan-300 hover:underline"
             >

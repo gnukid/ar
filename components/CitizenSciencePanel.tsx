@@ -142,6 +142,9 @@ const CitizenSciencePanel: React.FC = () => {
   const setSyncedSightings = navData?.setSyncedSightings;
   const upsertLocalSighting = navData?.upsertLocalSighting;
   const removeLocalSighting = navData?.removeLocalSighting;
+  const startMapPick = navData?.startMapPick;
+  const citizenSciencePickedCoord = navData?.citizenSciencePickedCoord ?? null;
+  const clearCitizenSciencePickedCoord = navData?.clearCitizenSciencePickedCoord;
 
   const isEs = language === 'es';
 
@@ -197,8 +200,20 @@ const CitizenSciencePanel: React.FC = () => {
   const [lifeStageOrCondition, setLifeStageOrCondition] = useState<string>(LIFE_STAGE_OPTIONS[0]);
   const [notes, setNotes] = useState<string>('');
   const [attachWeatherStamp, setAttachWeatherStamp] = useState<boolean>(true);
-  const [latInput, setLatInput] = useState<string>(() => (ownShip ? ownShip.lat.toFixed(6) : ''));
-  const [lonInput, setLonInput] = useState<string>(() => (ownShip ? ownShip.lon.toFixed(6) : ''));
+  const [latInput, setLatInput] = useState<string>(() =>
+    citizenSciencePickedCoord
+      ? citizenSciencePickedCoord.lat.toFixed(6)
+      : ownShip
+        ? ownShip.lat.toFixed(6)
+        : ''
+  );
+  const [lonInput, setLonInput] = useState<string>(() =>
+    citizenSciencePickedCoord
+      ? citizenSciencePickedCoord.lon.toFixed(6)
+      : ownShip
+        ? ownShip.lon.toFixed(6)
+        : ''
+  );
   const [gpsStatus, setGpsStatus] = useState<string | null>(null);
 
   const [observerName, setObserverName] = useState<string>(crewDefaults.observerName);
@@ -244,6 +259,19 @@ const CitizenSciencePanel: React.FC = () => {
       }
     };
   }, [photoPreviewUrl]);
+
+  // Apply coordinates picked from the interactive Map Pointer tool
+  useEffect(() => {
+    if (!citizenSciencePickedCoord) return;
+    setLatInput(citizenSciencePickedCoord.lat.toFixed(6));
+    setLonInput(citizenSciencePickedCoord.lon.toFixed(6));
+    setGpsStatus(
+      isEs
+        ? `Punto seleccionado en mapa: ${citizenSciencePickedCoord.lat.toFixed(5)}, ${citizenSciencePickedCoord.lon.toFixed(5)}`
+        : `Map point assigned: ${citizenSciencePickedCoord.lat.toFixed(5)}, ${citizenSciencePickedCoord.lon.toFixed(5)}`
+    );
+    clearCitizenSciencePickedCoord?.();
+  }, [citizenSciencePickedCoord, clearCitizenSciencePickedCoord, isEs]);
 
   // Persist crew defaults (non-sensitive UI convenience only)
   useEffect(() => {
@@ -1807,7 +1835,20 @@ const CitizenSciencePanel: React.FC = () => {
                 <span className="text-xs font-semibold text-cyan-700 dark:text-cyan-300">
                   <i className="fas fa-map-marker-alt mr-1.5"></i>GPS (WGS-84)
                 </span>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => startMapPick?.('citizen_science')}
+                    className="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 dark:bg-amber-600/20 dark:hover:bg-amber-600/35 border border-amber-300 dark:border-amber-500/40 text-[11px] font-semibold text-amber-900 dark:text-amber-200"
+                    title={
+                      isEs
+                        ? 'Apuntar en el mapa para asignar coordenadas GPS'
+                        : 'Point on map to assign GPS coordinates'
+                    }
+                  >
+                    <i className="fas fa-pen-nib mr-1 text-amber-600 dark:text-amber-400"></i>
+                    {isEs ? 'Elegir en Mapa' : 'Pick on Map'}
+                  </button>
                   <button
                     type="button"
                     onClick={captureShipGps}

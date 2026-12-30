@@ -9,6 +9,7 @@ import {
   useApiLoadingStatus,
   APILoadingStatus,
   type MapCameraChangedEvent,
+  type MapMouseEvent,
 } from '@vis.gl/react-google-maps';
 import {
   AisTarget,
@@ -50,6 +51,9 @@ interface MarineGoogleMapProps {
   mapTypeId: GoogleMapTypeId;
   onRightClickMap: (x: number, y: number, lat: number, lon: number) => void;
   onMapClick: () => void;
+  isPointerMode?: boolean;
+  pinnedPoint?: { lat: number; lon: number } | null;
+  onMapPointSelect?: (lat: number, lon: number) => void;
 }
 
 const BUILD_TIME_GOOGLE_MAPS_API_KEY =
@@ -333,6 +337,18 @@ const MobAdvancedMarker: React.FC<{ lat: number; lon: number }> = ({ lat, lon })
   </AdvancedMarker>
 );
 
+const PinnedPointAdvancedMarker: React.FC<{ lat: number; lon: number }> = ({ lat, lon }) => (
+  <AdvancedMarker position={{ lat, lng: lon }} title="Marked Map Point" zIndex={115}>
+    <div className="relative -translate-y-1/2 flex flex-col items-center pointer-events-none">
+      <div className="w-7 h-7 rounded-full bg-amber-500 border-2 border-white shadow-lg flex items-center justify-center text-slate-950">
+        <i className="fas fa-map-pin text-xs"></i>
+      </div>
+      <div className="w-0.5 h-2.5 bg-amber-500 shadow"></div>
+      <div className="w-2.5 h-2.5 rounded-full bg-amber-400/50 border border-amber-500 -mt-1"></div>
+    </div>
+  </AdvancedMarker>
+);
+
 interface MapOverlaysProps {
   operationMode: OperationMode;
   ownShipLat: number;
@@ -347,6 +363,7 @@ interface MapOverlaysProps {
   showTrack: boolean;
   transects: SurveyTransect[];
   showTransects: boolean;
+  isPointerMode?: boolean;
   onRightClickMap: (x: number, y: number, lat: number, lon: number) => void;
 }
 
@@ -364,6 +381,7 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
   showTrack,
   transects,
   showTransects,
+  isPointerMode,
   onRightClickMap,
 }) => {
   const map = useMap();
@@ -377,6 +395,13 @@ const MapOverlaysAndController: React.FC<MapOverlaysProps> = ({
   useEffect(() => {
     rightClickCbRef.current = onRightClickMap;
   }, [onRightClickMap]);
+
+  useEffect(() => {
+    if (!map) return;
+    map.setOptions({
+      draggableCursor: isPointerMode ? 'crosshair' : null,
+    });
+  }, [map, isPointerMode]);
 
   useEffect(() => {
     if (!map || !isFollowing) return;
@@ -597,6 +622,9 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
     mapTypeId,
     onRightClickMap,
     onMapClick,
+    isPointerMode,
+    pinnedPoint,
+    onMapPointSelect,
   } = props;
 
   const initialCenterRef = useRef({ lat: ownShip.lat, lng: ownShip.lon });
@@ -652,7 +680,13 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
       disableDefaultUI={true}
       clickableIcons={false}
       onDragstart={onUserPan}
-      onClick={onMapClick}
+      onClick={(ev: MapMouseEvent) => {
+        if (isPointerMode && ev.detail.latLng && onMapPointSelect) {
+          onMapPointSelect(ev.detail.latLng.lat, ev.detail.latLng.lng);
+          return;
+        }
+        onMapClick();
+      }}
       onCameraChanged={handleCameraChanged}
       internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
       style={{ width: '100%', height: '100%' }}
@@ -671,6 +705,7 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
         showTrack={visualOptions.showTrack}
         transects={transects}
         showTransects={visualOptions.showTransects}
+        isPointerMode={isPointerMode}
         onRightClickMap={onRightClickMap}
       />
 
@@ -714,6 +749,10 @@ const MapContent: React.FC<MarineGoogleMapProps> = (props) => {
 
       {mobWaypoint && operationMode === 'marine' && (
         <MobAdvancedMarker lat={mobWaypoint.lat} lon={mobWaypoint.lon} />
+      )}
+
+      {pinnedPoint && (
+        <PinnedPointAdvancedMarker lat={pinnedPoint.lat} lon={pinnedPoint.lon} />
       )}
 
       <OwnShipAdvancedMarker ownShip={ownShip} operationMode={operationMode} />

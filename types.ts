@@ -224,6 +224,14 @@ export interface QuickSightingDraftCoord {
   lon: number;
 }
 
+export type MapPickTarget = 'pin' | 'quick_sighting' | 'citizen_science';
+
+export interface PickedMapCoord {
+  lat: number;
+  lon: number;
+  ts: number;
+}
+
 export interface NavigationContextType {
   // Core Telemetry & Modes
   operationMode: OperationMode;
@@ -248,7 +256,7 @@ export interface NavigationContextType {
 
   setActiveRoute: (route: Route | null) => void;
   updateRoute: (route: Route) => void;
-  addWaypointAtCoord: (lat: number, lon: number, name?: string) => void;
+  addWaypointAtCoord: (lat: number, lon: number, name?: string, notes?: string) => void;
   jumpSimulationTo: (lat: number, lon: number) => void;
 
   // Safety & BRM
@@ -278,7 +286,7 @@ export interface NavigationContextType {
 
   // Persistent Nav Log
   navLog: LogEntry[];
-  addManualLogNote: (note: string) => void;
+  addManualLogNote: (note: string, coords?: QuickSightingDraftCoord) => void;
   clearNavLog: () => void;
 
   // Citizen Science shared map/offline state
@@ -289,6 +297,15 @@ export interface NavigationContextType {
   upsertLocalSighting: (obs: CitizenScienceObservation) => Promise<void>;
   removeLocalSighting: (id: string) => Promise<void>;
   openQuickSighting: (coords?: QuickSightingDraftCoord) => void;
+
+  // Map Pointer / Coordinate Picker
+  mapPickTarget: MapPickTarget | null;
+  startMapPick: (target: MapPickTarget) => void;
+  cancelMapPick: () => void;
+  completeMapPick: (lat: number, lon: number) => void;
+  citizenSciencePickedCoord: PickedMapCoord | null;
+  clearCitizenSciencePickedCoord: () => void;
+  openCitizenScienceAtCoord: (coords: QuickSightingDraftCoord) => void;
 
   // Track recording & Survey Transects
   activeTrack: TrackRecording | null;
