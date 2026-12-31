@@ -77,7 +77,8 @@ const OOTO_LOGO_SRC = '/assets/aistudio/Ooto_Wavelt_Logo-removebg-youtube_b7c44a
 
 function detectStandaloneLegalRoute(): LegalTab | null {
   if (typeof window === 'undefined') return null;
-  const p = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const raw = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  const p = raw === '/ar' ? '/' : raw.startsWith('/ar/') ? raw.slice(3) : raw;
   if (p === '/privacy' || p === '/privacy-policy') return 'privacy';
   if (p === '/terms' || p === '/terms-of-service') return 'terms';
   if (p === '/limited-use' || p === '/google-limited-use') return 'limited-use';

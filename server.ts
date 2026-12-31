@@ -209,8 +209,22 @@ async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
 
+  const CANONICAL_BASE_URL = (process.env.CANONICAL_URL?.trim() || 'https://ootoout.com/ar').replace(/\/+$/, '');
+
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
+
+  // Support hosting under /ar (https://ootoout.com/ar) as well as root /
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    if (req.url === '/ar') {
+      req.url = '/';
+    } else if (req.url.startsWith('/ar?')) {
+      req.url = '/' + req.url.slice(3);
+    } else if (req.url.startsWith('/ar/')) {
+      req.url = req.url.slice(3) || '/';
+    }
+    next();
+  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok' });
@@ -956,6 +970,7 @@ Rules:
     const filePath = resolveStaticLegalFile('privacy');
     if (filePath) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Link', `<${CANONICAL_BASE_URL}/privacy/>; rel="canonical"`);
       res.sendFile(filePath);
       return;
     }
@@ -966,6 +981,7 @@ Rules:
     const filePath = resolveStaticLegalFile('terms');
     if (filePath) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Link', `<${CANONICAL_BASE_URL}/terms/>; rel="canonical"`);
       res.sendFile(filePath);
       return;
     }
@@ -976,6 +992,7 @@ Rules:
     const filePath = resolveStaticLegalFile('limited-use');
     if (filePath) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Link', `<${CANONICAL_BASE_URL}/limited-use/>; rel="canonical"`);
       res.sendFile(filePath);
       return;
     }
@@ -1027,6 +1044,7 @@ Rules:
     app.use(express.static(distPath));
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+        res.setHeader('Link', `<${CANONICAL_BASE_URL}>; rel="canonical"`);
         res.sendFile(path.join(distPath, 'index.html'));
         return;
       }

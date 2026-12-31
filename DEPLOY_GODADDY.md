@@ -1,4 +1,4 @@
-# Deploying AuraNav Marine Pilot to GoDaddy Dedicated VPS (cPanel) — `https://ooto.com`
+# Deploying AuraNav Marine Pilot to GoDaddy — `https://ootoout.com/ar`
 
 This guide uses the **Build Locally → Upload Lightweight Bundle** workflow so you never need to install `firebase`, `vite`, `react`, or `typescript` on your VPS (cutting server `node_modules` from ~17,000 files down to ~1,300 files so you avoid cPanel file/inode limits).
 
@@ -71,7 +71,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
    - **Node.js version:** `20.x` or `22.x`
    - **Application mode:** `Production`
    - **Application root:** `auranav`
-   - **Application URL:** `ooto.com` (or a subdomain like `ar.ooto.com`)
+   - **Application URL:** `ootoout.com/ar`
    - **Application startup file:** `app.cjs`
 3. Click **Create**, then click **Run NPM Install** (only installs `express`, `dotenv`, and `@google/genai`).
 4. Click **Restart**.
@@ -88,19 +88,31 @@ pm2 startup
 
 Then verify your live backend at:
 ```text
-https://ooto.com/api/health
+https://ootoout.com/ar/api/health
 ```
 Expected response: `{"status":"ok"}`
 
 ---
 
-## 6. Allowlist `https://ooto.com` in Google Cloud & Firebase
+## 6. Allowlist `https://ootoout.com` in Google Cloud & Firebase
 
-1. **SSL Certificate (HTTPS):** Enable AutoSSL in cPanel for `ooto.com` and `www.ooto.com`.
+1. **SSL Certificate (HTTPS):** Enable AutoSSL / HTTPS for `ootoout.com` and `www.ootoout.com` and redirect `http://` → `https://`.
 2. **Firebase Authentication Authorized Domains:**
-   - Firebase Console (`gen-lang-client-0592521220`) → **Authentication → Settings → Authorized domains** → add `ooto.com` (and `www.ooto.com`).
+   - Firebase Console (`gen-lang-client-0592521220`) → **Authentication → Settings → Authorized domains** → add `ootoout.com` (and `www.ootoout.com`).
 3. **Google Cloud OAuth Client:**
-   - Google Cloud Console (`gen-lang-client-0592521220`) → **APIs & Services → Credentials** → Web OAuth Client (`966730161086-e9ptvqurhhvicha15s3bhu3kiheoko43.apps.googleusercontent.com`) → add `https://ooto.com` under **Authorized JavaScript origins**.
+   - Google Cloud Console (`gen-lang-client-0592521220`) → **APIs & Services → Credentials** → Web OAuth Client (`966730161086-e9ptvqurhhvicha15s3bhu3kiheoko43.apps.googleusercontent.com`) → add `https://ootoout.com` under **Authorized JavaScript origins**.
 4. **Google Maps API Key:**
-   - Restrict by **Websites (HTTP referrers)**: `https://ooto.com/*` and `https://www.ooto.com/*`.
+   - Restrict by **Websites (HTTP referrers)**: `https://ootoout.com/*` and `https://www.ootoout.com/*`.
    - Restrict APIs to **Maps JavaScript API**.
+
+---
+
+## 7. Google Search Console Setup (`https://ootoout.com/ar`)
+
+1. Open [Google Search Console](https://search.google.com/search-console) and verify **`ootoout.com`** as a **Domain property** (via DNS TXT record in GoDaddy DNS) or **`https://ootoout.com/ar`** as a **URL-prefix property**.
+2. Submit your sitemap under **Indexing → Sitemaps**:
+   ```text
+   https://ootoout.com/ar/sitemap.xml
+   ```
+3. Open **URL Inspection**, paste `https://ootoout.com/ar`, confirm **User-declared canonical** shows `https://ootoout.com/ar`, and click **Request Indexing**.
+4. Open **Indexing → Pages → Duplicate without user-selected canonical** and click **Validate Fix**.
