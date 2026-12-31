@@ -346,7 +346,97 @@ async function startServer() {
     });
   });
 
-  // Live Weather & Marine Conditions Proxy (Open-Meteo, allowlisted hostnames only)
+  const addMinutesToLocalIso = (isoHour: string, deltaMinutes: number): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(isoHour);
+    if (!match) return isoHour;
+    const utcMs =
+      Date.UTC(
+        Number(match[1]),
+        Number(match[2]) - 1,
+        Number(match[3]),
+        Number(match[4]),
+        Number(match[5])
+      ) +
+      deltaMinutes * 60000;
+    const d = new Date(utcMs);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(
+      d.getUTCHours()
+    )}:${pad(d.getUTCMinutes())}`;
+  };
+
+  const numOrNull = (val: unknown, decimals?: number): number | null => {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return null;
+    return typeof decimals === 'number' ? Number(val.toFixed(decimals)) : val;
+  };
+
+  const extractTideExtremes = (
+    times: string[],
+    heights: Array<number | null | undefined>,
+    startIdx: number,
+    endIdx: number
+  ): Array<{ time: string; heightM: number; type: 'high' | 'low' }> => {
+    const extremes: Array<{ time: string; heightM: number; type: 'high' | 'low'; hourIdx: number }> = [];
+    const from = Math.max(1, startIdx);
+    const to = Math.min(heights.length - 2, endIdx);
+
+    for (let i = from; i <= to; i++) {
+      const yPrev = heights[i - 1];
+      const yCurr = heights[i];
+      const yNext = heights[i + 1];
+      if (
+        typeof yPrev !== 'number' ||
+        typeof yCurr !== 'number' ||
+        typeof yNext !== 'number' ||
+        !Number.isFinite(yPrev) ||
+        !Number.isFinite(yCurr) ||
+        !Number.isFinite(yNext)
+      ) {
+        continue;
+      }
+
+      let type: 'high' | 'low' | null = null;
+      if (yCurr >= yPrev && yCurr > yNext) {
+        type = 'high';
+      } else if (yCurr <= yPrev && yCurr < yNext) {
+        type = 'low';
+      }
+      if (!type) continue;
+
+      const last = extremes[extremes.length - 1];
+      if (last && last.type === type && i - last.hourIdx < 3) {
+        // Keep the more extreme peak/trough within a 3-hour ripple window
+        if ((type === 'high' && yCurr > last.heightM) || (type === 'low' && yCurr < last.heightM)) {
+          extremes.pop();
+        } else {
+          continue;
+        }
+      }
+
+      // 3-point parabolic vertex refinement for sub-hour tide timing
+      const denom = yPrev - 2 * yCurr + yNext;
+      let deltaHours = 0;
+      let refinedHeight = yCurr;
+      if (Math.abs(denom) > 1e-6) {
+        deltaHours = Math.max(-0.5, Math.min(0.5, (0.5 * (yPrev - yNext)) / denom));
+        refinedHeight = yCurr - 0.25 * (yPrev - yNext) * deltaHours;
+      }
+
+      const timeStr = typeof times[i] === 'string' ? addMinutesToLocalIso(times[i], Math.round(deltaHours * 60)) : '';
+      if (!timeStr) continue;
+
+      extremes.push({
+        time: timeStr,
+        heightM: Number(refinedHeight.toFixed(2)),
+        type,
+        hourIdx: i,
+      });
+    }
+
+    return extremes.map(({ time, heightM, type }) => ({ time, heightM, type }));
+  };
+
+  // Live Weather, Tides & 72h Forecast Proxy (Open-Meteo, allowlisted hostnames only)
   app.get('/api/weather', async (req: Request, res: Response) => {
     const lat = Number(req.query.lat);
     const lon = Number(req.query.lon);
@@ -357,7 +447,7 @@ async function startServer() {
       return;
     }
 
-    const cacheKey = `${mode}:${lat.toFixed(2)}:${lon.toFixed(2)}`;
+    const cacheKey = `v2:${mode}:${lat.toFixed(2)}:${lon.toFixed(2)}`;
     const cached = weatherCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
       res.json(cached.payload);
@@ -370,54 +460,84 @@ async function startServer() {
       forecastUrl.searchParams.set('longitude', lon.toFixed(4));
       forecastUrl.searchParams.set(
         'current',
-        'temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,uv_index'
+        'temperature_2m,apparent_temperature,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,uv_index,visibility'
       );
+      forecastUrl.searchParams.set(
+        'hourly',
+        'temperature_2m,relative_humidity_2m,pressure_msl,precipitation_probability,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code'
+      );
+      forecastUrl.searchParams.set(
+        'daily',
+        'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,wind_speed_10m_max'
+      );
+      forecastUrl.searchParams.set('forecast_days', '4');
       forecastUrl.searchParams.set('wind_speed_unit', 'kn');
       forecastUrl.searchParams.set('timezone', 'auto');
 
       const forecastPromise = fetch(forecastUrl.toString(), {
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(6500),
       }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`Forecast HTTP ${r.status}`))));
 
-      const marinePromise =
-        mode === 'marine'
-          ? (() => {
-              const marineUrl = new URL('https://marine-api.open-meteo.com/v1/marine');
-              marineUrl.searchParams.set('latitude', lat.toFixed(4));
-              marineUrl.searchParams.set('longitude', lon.toFixed(4));
-              marineUrl.searchParams.set('current', 'wave_height,ocean_current_velocity,ocean_current_direction');
-              marineUrl.searchParams.set('timezone', 'auto');
-              return fetch(marineUrl.toString(), {
-                signal: AbortSignal.timeout(5000),
-              })
-                .then((r) => (r.ok ? r.json() : null))
-                .catch(() => null);
-            })()
-          : Promise.resolve(null);
+      // Fetch marine tides, swell & SST in parallel for both marine and coastal land users;
+      // Open-Meteo Marine returns nulls gracefully for inland coordinates.
+      const marineUrl = new URL('https://marine-api.open-meteo.com/v1/marine');
+      marineUrl.searchParams.set('latitude', lat.toFixed(4));
+      marineUrl.searchParams.set('longitude', lon.toFixed(4));
+      marineUrl.searchParams.set(
+        'current',
+        'wave_height,wave_period,ocean_current_velocity,ocean_current_direction,sea_surface_temperature'
+      );
+      marineUrl.searchParams.set('hourly', 'wave_height,wave_period,sea_level_height_msl');
+      marineUrl.searchParams.set('forecast_days', '4');
+      marineUrl.searchParams.set('timezone', 'auto');
 
-      const [forecastData, marineData] = await Promise.all([forecastPromise, marinePromise]);
-      const cur = (forecastData as { current?: Record<string, unknown> })?.current ?? {};
-      const mar = (marineData as { current?: Record<string, unknown> } | null)?.current ?? {};
+      const marinePromise = fetch(marineUrl.toString(), {
+        signal: AbortSignal.timeout(6500),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
 
-      const windSpeed = typeof cur.wind_speed_10m === 'number' && Number.isFinite(cur.wind_speed_10m)
-        ? Number(cur.wind_speed_10m.toFixed(1))
-        : 10;
-      const windGusts = typeof cur.wind_gusts_10m === 'number' && Number.isFinite(cur.wind_gusts_10m)
-        ? Number(cur.wind_gusts_10m.toFixed(1))
-        : undefined;
-      const windDirection = typeof cur.wind_direction_10m === 'number' && Number.isFinite(cur.wind_direction_10m)
-        ? Math.round(cur.wind_direction_10m)
-        : 270;
-      const temperatureC = typeof cur.temperature_2m === 'number' && Number.isFinite(cur.temperature_2m)
-        ? Number(cur.temperature_2m.toFixed(1))
-        : undefined;
-      const uvIndex = typeof cur.uv_index === 'number' && Number.isFinite(cur.uv_index)
-        ? Number(cur.uv_index.toFixed(1))
-        : null;
-      const waveHeightM =
-        mode === 'marine' && typeof mar.wave_height === 'number' && Number.isFinite(mar.wave_height)
-          ? Number(mar.wave_height.toFixed(2))
+      const [forecastRaw, marineRaw] = await Promise.all([forecastPromise, marinePromise]);
+      const forecastData = forecastRaw as {
+        timezone?: string;
+        utc_offset_seconds?: number;
+        current?: Record<string, unknown>;
+        hourly?: Record<string, unknown[]>;
+        daily?: Record<string, unknown[]>;
+      };
+      const marineData = (marineRaw ?? null) as {
+        current?: Record<string, unknown>;
+        hourly?: Record<string, unknown[]>;
+      } | null;
+
+      const cur = forecastData?.current ?? {};
+      const mar = marineData?.current ?? {};
+      const fHourly = forecastData?.hourly ?? {};
+      const fDaily = forecastData?.daily ?? {};
+      const mHourly = marineData?.hourly ?? {};
+
+      const windSpeed = numOrNull(cur.wind_speed_10m, 1) ?? 10;
+      const windGusts = numOrNull(cur.wind_gusts_10m, 1) ?? undefined;
+      const windDirection =
+        typeof cur.wind_direction_10m === 'number' && Number.isFinite(cur.wind_direction_10m)
+          ? Math.round(cur.wind_direction_10m)
+          : 270;
+      const temperatureC = numOrNull(cur.temperature_2m, 1) ?? undefined;
+      const apparentTempC = numOrNull(cur.apparent_temperature, 1);
+      const humidityPct =
+        typeof cur.relative_humidity_2m === 'number' && Number.isFinite(cur.relative_humidity_2m)
+          ? Math.round(cur.relative_humidity_2m)
           : null;
+      const pressureHpa = numOrNull(cur.pressure_msl, 1);
+      const visibilityKm =
+        typeof cur.visibility === 'number' && Number.isFinite(cur.visibility)
+          ? Number((cur.visibility / 1000).toFixed(1))
+          : null;
+      const uvIndex = numOrNull(cur.uv_index, 1);
+      const waveHeightM = numOrNull(mar.wave_height, 2);
+      const wavePeriodSec = numOrNull(mar.wave_period, 1);
+      const seaSurfaceTempC = numOrNull(mar.sea_surface_temperature, 1);
+
       // Open-Meteo ocean_current_velocity is km/h; convert to knots (1 kn = 1.852 km/h)
       const currentSpeed =
         mode === 'marine' &&
@@ -432,6 +552,123 @@ async function startServer() {
           ? Math.round(mar.ocean_current_direction)
           : 0;
 
+      // Index marine hourly series by local ISO timestamp for exact alignment
+      const mTimes = Array.isArray(mHourly.time) ? (mHourly.time as string[]) : [];
+      const mWaveHeights = Array.isArray(mHourly.wave_height) ? mHourly.wave_height : [];
+      const mWavePeriods = Array.isArray(mHourly.wave_period) ? mHourly.wave_period : [];
+      const mTideLevels = Array.isArray(mHourly.sea_level_height_msl)
+        ? (mHourly.sea_level_height_msl as Array<number | null>)
+        : [];
+      const marineIdxByTime = new Map<string, number>();
+      mTimes.forEach((t, idx) => {
+        if (typeof t === 'string') marineIdxByTime.set(t, idx);
+      });
+
+      const fTimes = Array.isArray(fHourly.time) ? (fHourly.time as string[]) : [];
+      const fTemp = Array.isArray(fHourly.temperature_2m) ? fHourly.temperature_2m : [];
+      const fHumidity = Array.isArray(fHourly.relative_humidity_2m) ? fHourly.relative_humidity_2m : [];
+      const fPressure = Array.isArray(fHourly.pressure_msl) ? fHourly.pressure_msl : [];
+      const fPrecip = Array.isArray(fHourly.precipitation_probability)
+        ? fHourly.precipitation_probability
+        : [];
+      const fWind = Array.isArray(fHourly.wind_speed_10m) ? fHourly.wind_speed_10m : [];
+      const fGusts = Array.isArray(fHourly.wind_gusts_10m) ? fHourly.wind_gusts_10m : [];
+      const fWindDir = Array.isArray(fHourly.wind_direction_10m) ? fHourly.wind_direction_10m : [];
+      const fCodes = Array.isArray(fHourly.weather_code) ? fHourly.weather_code : [];
+
+      const curHourPrefix = typeof cur.time === 'string' ? cur.time.slice(0, 13) : '';
+      const matchedStartIdx = curHourPrefix
+        ? fTimes.findIndex((t) => typeof t === 'string' && t.startsWith(curHourPrefix))
+        : -1;
+      const startIdx = matchedStartIdx >= 0 ? matchedStartIdx : 0;
+
+      // Compute 3-hour barometric pressure trend (rising / steady / falling)
+      let pressureTrend: 'rising' | 'steady' | 'falling' | null = null;
+      const pNow = numOrNull(fPressure[startIdx]);
+      const pRef =
+        startIdx >= 3 ? numOrNull(fPressure[startIdx - 3]) : numOrNull(fPressure[startIdx + 3]);
+      if (pNow !== null && pRef !== null) {
+        const delta = startIdx >= 3 ? pNow - pRef : pRef - pNow;
+        if (delta >= 0.8) pressureTrend = 'rising';
+        else if (delta <= -0.8) pressureTrend = 'falling';
+        else pressureTrend = 'steady';
+      }
+
+      const hourlyEndIdx = Math.min(fTimes.length, startIdx + 72);
+      const hourlyForecast = [];
+      for (let i = startIdx; i < hourlyEndIdx; i++) {
+        const timeStr = fTimes[i];
+        if (typeof timeStr !== 'string') continue;
+        const mIdx = marineIdxByTime.get(timeStr);
+        const wCode = typeof fCodes[i] === 'number' && Number.isFinite(fCodes[i]) ? (fCodes[i] as number) : null;
+        hourlyForecast.push({
+          time: timeStr,
+          temperatureC: numOrNull(fTemp[i], 1),
+          windSpeedKn: numOrNull(fWind[i], 1),
+          windGustsKn: numOrNull(fGusts[i], 1),
+          windDirection:
+            typeof fWindDir[i] === 'number' && Number.isFinite(fWindDir[i])
+              ? Math.round(fWindDir[i] as number)
+              : null,
+          humidityPct:
+            typeof fHumidity[i] === 'number' && Number.isFinite(fHumidity[i])
+              ? Math.round(fHumidity[i] as number)
+              : null,
+          pressureHpa: numOrNull(fPressure[i], 1),
+          precipProbPct:
+            typeof fPrecip[i] === 'number' && Number.isFinite(fPrecip[i])
+              ? Math.round(fPrecip[i] as number)
+              : null,
+          waveHeightM: mIdx !== undefined ? numOrNull(mWaveHeights[mIdx], 2) : null,
+          wavePeriodSec: mIdx !== undefined ? numOrNull(mWavePeriods[mIdx], 1) : null,
+          tideHeightM: mIdx !== undefined ? numOrNull(mTideLevels[mIdx], 2) : null,
+          conditionLabel: mapWmoCodeToLabel(wCode),
+          weatherCode: wCode,
+        });
+      }
+
+      // Extract refined High & Low tide extremes across the 72h forecast window
+      const marineStartIdx =
+        curHourPrefix && mTimes.length > 0
+          ? Math.max(0, mTimes.findIndex((t) => typeof t === 'string' && t.startsWith(curHourPrefix)))
+          : 0;
+      const tideExtremes =
+        mTideLevels.length > 2
+          ? extractTideExtremes(mTimes, mTideLevels, marineStartIdx, marineStartIdx + 72)
+          : [];
+
+      // Build daily forecast summary (3-4 days)
+      const dDates = Array.isArray(fDaily.time) ? (fDaily.time as string[]) : [];
+      const dTempMax = Array.isArray(fDaily.temperature_2m_max) ? fDaily.temperature_2m_max : [];
+      const dTempMin = Array.isArray(fDaily.temperature_2m_min) ? fDaily.temperature_2m_min : [];
+      const dWindMax = Array.isArray(fDaily.wind_speed_10m_max) ? fDaily.wind_speed_10m_max : [];
+      const dPrecipMax = Array.isArray(fDaily.precipitation_probability_max)
+        ? fDaily.precipitation_probability_max
+        : [];
+      const dUvMax = Array.isArray(fDaily.uv_index_max) ? fDaily.uv_index_max : [];
+      const dSunrise = Array.isArray(fDaily.sunrise) ? fDaily.sunrise : [];
+      const dSunset = Array.isArray(fDaily.sunset) ? fDaily.sunset : [];
+      const dCodes = Array.isArray(fDaily.weather_code) ? fDaily.weather_code : [];
+
+      const dailyForecast = dDates.slice(0, 4).map((dateStr, idx) => {
+        const wCode = typeof dCodes[idx] === 'number' && Number.isFinite(dCodes[idx]) ? (dCodes[idx] as number) : null;
+        return {
+          date: dateStr,
+          tempMaxC: numOrNull(dTempMax[idx], 1),
+          tempMinC: numOrNull(dTempMin[idx], 1),
+          windMaxKn: numOrNull(dWindMax[idx], 1),
+          precipProbMaxPct:
+            typeof dPrecipMax[idx] === 'number' && Number.isFinite(dPrecipMax[idx])
+              ? Math.round(dPrecipMax[idx] as number)
+              : null,
+          uvMax: numOrNull(dUvMax[idx], 1),
+          sunrise: typeof dSunrise[idx] === 'string' ? (dSunrise[idx] as string) : null,
+          sunset: typeof dSunset[idx] === 'string' ? (dSunset[idx] as string) : null,
+          conditionLabel: mapWmoCodeToLabel(wCode),
+          weatherCode: wCode,
+        };
+      });
+
       const payload = {
         windSpeed,
         windGusts,
@@ -439,9 +676,25 @@ async function startServer() {
         currentSpeed,
         currentDirection,
         temperatureC,
+        apparentTempC,
+        humidityPct,
+        pressureHpa,
+        pressureTrend,
+        visibilityKm,
         waveHeightM,
+        wavePeriodSec,
+        seaSurfaceTempC,
         uvIndex,
         conditionLabel: mapWmoCodeToLabel(cur.weather_code),
+        timezone: typeof forecastData?.timezone === 'string' ? forecastData.timezone : undefined,
+        utcOffsetSeconds:
+          typeof forecastData?.utc_offset_seconds === 'number' &&
+          Number.isFinite(forecastData.utc_offset_seconds)
+            ? forecastData.utc_offset_seconds
+            : undefined,
+        hourlyForecast,
+        dailyForecast,
+        tideExtremes,
         source: 'live',
         lastUpdated: Date.now(),
       };

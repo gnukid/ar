@@ -72,6 +72,41 @@ export interface Route {
   waypoints: Waypoint[];
 }
 
+export interface WeatherHourlyPoint {
+  time: string; // Local ISO timestamp e.g. "2026-12-31T14:00"
+  temperatureC: number | null;
+  windSpeedKn: number | null;
+  windGustsKn: number | null;
+  windDirection: number | null;
+  humidityPct: number | null;
+  pressureHpa: number | null;
+  precipProbPct: number | null;
+  waveHeightM: number | null;
+  wavePeriodSec: number | null;
+  tideHeightM: number | null;
+  conditionLabel: string;
+  weatherCode: number | null;
+}
+
+export interface WeatherDailySummary {
+  date: string; // YYYY-MM-DD
+  tempMaxC: number | null;
+  tempMinC: number | null;
+  windMaxKn: number | null;
+  precipProbMaxPct: number | null;
+  uvMax: number | null;
+  sunrise: string | null; // Local ISO
+  sunset: string | null; // Local ISO
+  conditionLabel: string;
+  weatherCode: number | null;
+}
+
+export interface TideExtreme {
+  time: string; // Local ISO timestamp e.g. "2026-12-31T15:18"
+  heightM: number;
+  type: 'high' | 'low';
+}
+
 export interface WeatherData {
   windSpeed: number; // knots
   windGusts?: number; // knots
@@ -79,9 +114,21 @@ export interface WeatherData {
   currentSpeed: number; // knots
   currentDirection: number; // degrees
   temperatureC?: number;
+  apparentTempC?: number | null;
+  humidityPct?: number | null;
+  pressureHpa?: number | null;
+  pressureTrend?: 'rising' | 'steady' | 'falling' | null;
+  visibilityKm?: number | null;
   waveHeightM?: number | null;
+  wavePeriodSec?: number | null;
+  seaSurfaceTempC?: number | null;
   uvIndex?: number | null;
   conditionLabel?: string;
+  timezone?: string;
+  utcOffsetSeconds?: number;
+  hourlyForecast?: WeatherHourlyPoint[];
+  dailyForecast?: WeatherDailySummary[];
+  tideExtremes?: TideExtreme[];
   source: 'live' | 'simulated';
   lastUpdated: number;
 }

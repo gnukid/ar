@@ -226,9 +226,26 @@ export const useNavigationData = (
           currentSpeed: typeof data.currentSpeed === 'number' ? data.currentSpeed : 0.5,
           currentDirection: typeof data.currentDirection === 'number' ? data.currentDirection : 160,
           temperatureC: typeof data.temperatureC === 'number' ? data.temperatureC : undefined,
+          apparentTempC: typeof data.apparentTempC === 'number' ? data.apparentTempC : null,
+          humidityPct: typeof data.humidityPct === 'number' ? data.humidityPct : null,
+          pressureHpa: typeof data.pressureHpa === 'number' ? data.pressureHpa : null,
+          pressureTrend:
+            data.pressureTrend === 'rising' ||
+            data.pressureTrend === 'steady' ||
+            data.pressureTrend === 'falling'
+              ? data.pressureTrend
+              : null,
+          visibilityKm: typeof data.visibilityKm === 'number' ? data.visibilityKm : null,
           waveHeightM: typeof data.waveHeightM === 'number' ? data.waveHeightM : null,
+          wavePeriodSec: typeof data.wavePeriodSec === 'number' ? data.wavePeriodSec : null,
+          seaSurfaceTempC: typeof data.seaSurfaceTempC === 'number' ? data.seaSurfaceTempC : null,
           uvIndex: typeof data.uvIndex === 'number' ? data.uvIndex : null,
           conditionLabel: typeof data.conditionLabel === 'string' ? data.conditionLabel : 'Live Open-Meteo',
+          timezone: typeof data.timezone === 'string' ? data.timezone : undefined,
+          utcOffsetSeconds: typeof data.utcOffsetSeconds === 'number' ? data.utcOffsetSeconds : undefined,
+          hourlyForecast: Array.isArray(data.hourlyForecast) ? data.hourlyForecast : undefined,
+          dailyForecast: Array.isArray(data.dailyForecast) ? data.dailyForecast : undefined,
+          tideExtremes: Array.isArray(data.tideExtremes) ? data.tideExtremes : undefined,
           source: 'live',
           lastUpdated: typeof data.lastUpdated === 'number' ? data.lastUpdated : Date.now(),
         });

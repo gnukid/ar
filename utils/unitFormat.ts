@@ -184,3 +184,17 @@ export function formatCoordinates(lat: number, lon: number, format: CoordFormat)
   }
   return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 }
+
+export function formatPressure(hpa: number, temperatureUnit: TemperatureUnit): string {
+  if (temperatureUnit === 'f') {
+    return `${(hpa * 0.02952998).toFixed(2)} inHg`;
+  }
+  return `${Math.round(hpa)} hPa`;
+}
+
+export function formatTideHeight(meters: number, depthUnit: DepthElevationUnit): string {
+  if (depthUnit === 'ft') {
+    return `${(meters * 3.2808399).toFixed(1)} ft`;
+  }
+  return `${meters.toFixed(2)} m`;
+}

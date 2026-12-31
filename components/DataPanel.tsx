@@ -1,16 +1,20 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState } from 'react';
 import InstrumentDisplay from './InstrumentDisplay';
 import { NavigationContext } from '../App';
 import { AisTarget, UnitPreferences } from '../types';
 import NavAdvisor from './NavAdvisor';
+import WeatherForecastModal from './WeatherForecastModal';
 import { BAJA_PROTECTED_AREAS, OBSERVATION_CATEGORIES } from '../data/bajaSurData';
+import { extractTimeHHMM } from '../utils/astronomy';
 import {
   depthElevationUnitLabel,
   formatDepthOrElevValue,
   formatDistanceFromNm,
+  formatPressure,
   formatSpeed,
   formatSpeedValue,
   formatTemperatureValue,
+  formatTideHeight,
   speedUnitLabel,
   temperatureUnitLabel,
 } from '../utils/unitFormat';
@@ -43,6 +47,8 @@ const AisTargetListItem: React.FC<{ target: AisTarget; unitPreferences: UnitPref
 
 const DataPanel: React.FC = () => {
   const navData = useContext(NavigationContext);
+  const [showWeatherModal, setShowWeatherModal] = useState(false);
+
   if (!navData) return null;
 
   const {
@@ -66,6 +72,17 @@ const DataPanel: React.FC = () => {
     hour: '2-digit',
     minute: '2-digit',
   });
+
+  const nextTide = weather.tideExtremes?.[0];
+  const nextTideTime = extractTimeHHMM(nextTide?.time);
+  const pressureArrow =
+    weather.pressureTrend === 'rising'
+      ? '↑'
+      : weather.pressureTrend === 'falling'
+      ? '↓'
+      : weather.pressureTrend === 'steady'
+      ? '→'
+      : '';
 
   const recentSightings = allSightings.slice(0, 5);
 
@@ -127,7 +144,7 @@ const DataPanel: React.FC = () => {
         )}
       </div>
 
-      {/* Live Weather Conditions Strip (with explicit observation timestamp) */}
+      {/* Live Weather Conditions Strip (with explicit observation timestamp & click-for-more modal) */}
       <section className="bg-white dark:bg-navy-950/80 border border-slate-200 dark:border-navy-700 rounded-lg p-3 space-y-2 shadow-xs dark:shadow-none transition-colors">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
@@ -175,7 +192,57 @@ const DataPanel: React.FC = () => {
             </span>
           )}
         </div>
+
+        {(weather.humidityPct != null || weather.pressureHpa != null || nextTide) && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-navy-800/80">
+            {weather.humidityPct != null && (
+              <span title={isEs ? 'Humedad relativa' : 'Relative humidity'}>
+                <i className="fas fa-tint text-cyan-600 dark:text-cyan-400 mr-1 text-[10px]"></i>
+                {weather.humidityPct}%
+              </span>
+            )}
+            {weather.pressureHpa != null && (
+              <span title={isEs ? 'Presión barométrica' : 'Barometric pressure'}>
+                <i className="fas fa-tachometer-alt text-cyan-600 dark:text-cyan-400 mr-1 text-[10px]"></i>
+                {formatPressure(weather.pressureHpa, unitPreferences.temperatureUnit)}
+                {pressureArrow ? ` ${pressureArrow}` : ''}
+              </span>
+            )}
+            {nextTide && nextTideTime && (
+              <span className="text-cyan-700 dark:text-cyan-300">
+                <i className="fas fa-water mr-1 text-[10px]"></i>
+                {nextTide.type === 'high' ? (isEs ? 'M. Alta' : 'High') : isEs ? 'M. Baja' : 'Low'}{' '}
+                {nextTideTime} ({formatTideHeight(nextTide.heightM, unitPreferences.depthElevationUnit)})
+              </span>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowWeatherModal(true)}
+          className="w-full mt-1 px-2.5 py-1.5 rounded-md bg-cyan-50 hover:bg-cyan-100 dark:bg-cyan-950/60 dark:hover:bg-cyan-900/60 border border-cyan-200 dark:border-cyan-800/60 text-xs font-semibold text-cyan-800 dark:text-cyan-300 flex items-center justify-between transition-colors"
+        >
+          <span>
+            <i className="fas fa-chart-area mr-1.5"></i>
+            {isEs ? 'Pronóstico 24-72h, Mareas y Sol/Luna' : '24–72h Forecast, Tides & Sun/Moon'}
+          </span>
+          <i className="fas fa-chevron-right text-[10px]"></i>
+        </button>
       </section>
+
+      <WeatherForecastModal
+        isOpen={showWeatherModal}
+        onClose={() => setShowWeatherModal(false)}
+        weather={weather}
+        lat={ownShip.lat}
+        lon={ownShip.lon}
+        language={language}
+        operationMode={operationMode}
+        unitPreferences={unitPreferences}
+        isWeatherLoading={isWeatherLoading}
+        onRefresh={() => void refreshWeather()}
+      />
 
       {/* AI Co-Navigator (Captain & Crew) */}
       {userRole !== 'observer' && <NavAdvisor />}
