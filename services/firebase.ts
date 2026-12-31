@@ -1,13 +1,8 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
+import { getAuth, type User } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { clearAccessToken, googleSignIn, logout } from './googleWorkspaceAuth';
 
 export const firebaseApp = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 export const db = getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
@@ -82,34 +77,18 @@ export type AccountSignInResult =
   | { status: 'cancelled' }
   | { status: 'error'; message: string };
 
-const accountProvider = new GoogleAuthProvider();
-accountProvider.setCustomParameters({ prompt: 'select_account' });
-
 export async function signInWithGoogleAccount(): Promise<AccountSignInResult> {
-  try {
-    const result = await signInWithPopup(auth, accountProvider);
+  const result = await googleSignIn();
+  if (result.status === 'success') {
     return { status: 'success', user: result.user };
-  } catch (error: unknown) {
-    const code =
-      typeof error === 'object' && error !== null && 'code' in error
-        ? String((error as { code?: unknown }).code ?? '')
-        : '';
-    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-      return { status: 'cancelled' };
-    }
-    if (code === 'auth/popup-blocked') {
-      return {
-        status: 'error',
-        message: 'Sign-in popup was blocked by your browser. Please allow popups and try again.',
-      };
-    }
-    return {
-      status: 'error',
-      message: error instanceof Error ? error.message : 'Unable to sign in with Google.',
-    };
   }
+  if (result.status === 'cancelled') {
+    return { status: 'cancelled' };
+  }
+  return { status: 'error', message: result.message };
 }
 
 export async function signOutAccount(): Promise<void> {
-  await signOut(auth);
+  clearAccessToken();
+  await logout();
 }

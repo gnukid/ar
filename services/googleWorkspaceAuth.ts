@@ -10,12 +10,38 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/drive.file',
 ];
 
-const provider = new GoogleAuthProvider();
-SCOPES.forEach((scope) => provider.addScope(scope));
-
 let isSigningIn = false;
 // In-memory access token cache only (never persisted to localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
+
+type AuthListener = {
+  onSuccess?: (user: User, token: string) => void;
+  onFailure?: () => void;
+};
+
+const listeners = new Set<AuthListener>();
+
+function notifyListeners() {
+  const currentUser = auth.currentUser;
+  listeners.forEach((l) => {
+    if (currentUser && cachedAccessToken) {
+      l.onSuccess?.(currentUser, cachedAccessToken);
+    } else if (!isSigningIn) {
+      l.onFailure?.();
+    }
+  });
+}
+
+function buildGoogleProvider(loginHint?: string | null): GoogleAuthProvider {
+  const p = new GoogleAuthProvider();
+  SCOPES.forEach((scope) => p.addScope(scope));
+  if (loginHint) {
+    p.setCustomParameters({ login_hint: loginHint });
+  } else {
+    p.setCustomParameters({ prompt: 'select_account' });
+  }
+  return p;
+}
 
 export type SignInResult =
   | { status: 'success'; user: User; accessToken: string }
@@ -26,7 +52,10 @@ export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ) => {
-  return onAuthStateChanged(auth, async (user: User | null) => {
+  const entry: AuthListener = { onSuccess: onAuthSuccess, onFailure: onAuthFailure };
+  listeners.add(entry);
+
+  const unsubscribeAuth = onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
         onAuthSuccess?.(user, cachedAccessToken);
@@ -39,14 +68,25 @@ export const initAuth = (
       onAuthFailure?.();
     }
   });
+
+  // Immediately emit current state if already signed in with a cached token
+  if (auth.currentUser && cachedAccessToken) {
+    onAuthSuccess?.(auth.currentUser, cachedAccessToken);
+  }
+
+  return () => {
+    listeners.delete(entry);
+    unsubscribeAuth();
+  };
 };
 
-export const googleSignIn = async (): Promise<SignInResult> => {
+export const googleSignIn = async (loginHint?: string | null): Promise<SignInResult> => {
   if (isSigningIn) {
     return { status: 'cancelled' };
   }
   try {
     isSigningIn = true;
+    const provider = buildGoogleProvider(loginHint ?? auth.currentUser?.email);
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
@@ -57,6 +97,8 @@ export const googleSignIn = async (): Promise<SignInResult> => {
     }
 
     cachedAccessToken = credential.accessToken;
+    isSigningIn = false;
+    notifyListeners();
     return { status: 'success', user: result.user, accessToken: cachedAccessToken };
   } catch (error: unknown) {
     const code =
@@ -100,9 +142,11 @@ export const getAccessToken = async (): Promise<string | null> => {
 
 export const clearAccessToken = () => {
   cachedAccessToken = null;
+  notifyListeners();
 };
 
 export const logout = async (): Promise<void> => {
-  await auth.signOut();
   cachedAccessToken = null;
+  await auth.signOut();
+  notifyListeners();
 };

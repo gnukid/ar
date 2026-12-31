@@ -11,7 +11,6 @@ import {
 import {
   initAuth,
   googleSignIn,
-  logout,
   clearAccessToken,
 } from '../services/googleWorkspaceAuth';
 import {
@@ -461,7 +460,7 @@ const CitizenSciencePanel: React.FC = () => {
     setAuthNotice(null);
     setWorkspaceError(null);
     try {
-      const result = await googleSignIn();
+      const result = await googleSignIn(authUser?.email);
       if (result.status === 'success') {
         setToken(result.accessToken);
         setUser(result.user);
@@ -470,7 +469,11 @@ const CitizenSciencePanel: React.FC = () => {
           setObserverName(result.user.displayName);
         }
       } else if (result.status === 'cancelled') {
-        setAuthNotice('Sign-in popup was closed before completing. Click "Sign in with Google" to try again.');
+        setAuthNotice(
+          isEs
+            ? 'La ventana de Google se cerró antes de completar. Haz clic nuevamente para conectar Sheets.'
+            : 'Google popup was closed before completing. Click again to connect Sheets.'
+        );
       } else {
         setAuthNotice(result.message);
       }
@@ -479,9 +482,8 @@ const CitizenSciencePanel: React.FC = () => {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    setUser(null);
+  const handleDisconnectSheets = () => {
+    clearAccessToken();
     setToken(null);
     setNeedsAuth(true);
     setActiveSpreadsheet(null);
@@ -1261,26 +1263,46 @@ const CitizenSciencePanel: React.FC = () => {
           )}
 
           {!isCheckingAuth && needsAuth && (
-            <GoogleSignInButton
-              onClick={handleLogin}
-              disabled={isLoggingIn || !isOnline}
-              label={isEs ? 'Conectar Google Sheets' : 'Sign in with Google'}
-            />
+            authUser ? (
+              <button
+                type="button"
+                onClick={handleLogin}
+                disabled={isLoggingIn || !isOnline}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <i className={`fas ${isLoggingIn ? 'fa-spinner fa-spin' : 'fa-table'}`}></i>
+                <span>
+                  {isLoggingIn
+                    ? isEs
+                      ? 'Conectando...'
+                      : 'Connecting...'
+                    : isEs
+                      ? 'Conectar Google Sheets'
+                      : 'Connect Google Sheets'}
+                </span>
+              </button>
+            ) : (
+              <GoogleSignInButton
+                onClick={handleLogin}
+                disabled={isLoggingIn || !isOnline}
+                label={isEs ? 'Iniciar sesión con Google' : 'Sign in with Google'}
+              />
+            )
           )}
 
           {!isCheckingAuth && !needsAuth && user && (
-            <div className="flex items-center gap-2.5">
-              <div className="text-right hidden sm:block">
-                <p className="text-xs font-semibold text-slate-900 dark:text-white">{user.displayName || 'Observer'}</p>
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">{user.email}</p>
-              </div>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
+                <i className="fas fa-check-circle"></i>
+                {isEs ? 'Sheets Conectado' : 'Sheets Connected'}
+              </span>
               <button
                 type="button"
-                onClick={handleLogout}
-                className="px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-medium text-slate-800 dark:text-slate-200 transition-colors"
+                onClick={handleDisconnectSheets}
+                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-[11px] font-medium text-slate-700 dark:text-slate-300 transition-colors"
+                title={isEs ? 'Desconectar sincronización de Sheets sin cerrar sesión' : 'Disconnect Sheets sync without signing out'}
               >
-                <i className="fas fa-sign-out-alt mr-1"></i>
-                {isEs ? 'Salir' : 'Sign Out'}
+                {isEs ? 'Desconectar Sheets' : 'Disconnect Sheets'}
               </button>
             </div>
           )}
@@ -1292,11 +1314,21 @@ const CitizenSciencePanel: React.FC = () => {
         {needsAuth ? (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
             <div className="flex items-center gap-2">
-              <i className="fas fa-database text-cyan-600 dark:text-cyan-400"></i>
+              <i
+                className={`fas ${
+                  authUser
+                    ? 'fa-check-circle text-emerald-600 dark:text-emerald-400'
+                    : 'fa-database text-cyan-600 dark:text-cyan-400'
+                }`}
+              ></i>
               <span>
-                {isEs
-                  ? 'Modo local activo: registra observaciones y fotos sin conexión ahora; inicia sesión con Google cuando quieras sincronizar a Sheets y Drive.'
-                  : 'Standalone offline mode active: log sightings & photos now on-device, or sign in with Google to sync directly with Sheets & Drive.'}
+                {authUser
+                  ? isEs
+                    ? `Sesión activa (${authUser.email}): tus avistamientos se sincronizan automáticamente en la nube de AuraNav. Usa "Conectar Google Sheets" si también deseas exportar a una hoja de cálculo.`
+                    : `Signed in as ${authUser.email}: your sightings auto-sync to your AuraNav Cloud account. Click "Connect Google Sheets" only if you also want live spreadsheet sync in this session.`
+                  : isEs
+                    ? 'Modo local activo: registra observaciones y fotos sin conexión ahora; inicia sesión con Google arriba para sincronizar a la nube y Sheets.'
+                    : 'Offline mode active: log sightings & photos on-device now, or sign in with Google once to sync with AuraNav Cloud and Sheets.'}
               </span>
             </div>
             {authNotice && <span className="text-amber-700 dark:text-amber-300">{authNotice}</span>}
