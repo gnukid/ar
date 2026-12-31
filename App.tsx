@@ -17,6 +17,8 @@ import {
   RoleAssignmentRecord,
   Language,
   ThemeMode,
+  RegionId,
+  RegionSelection,
   FuelSettings,
   CitizenScienceObservation,
   TrackRecording,
@@ -58,6 +60,7 @@ import {
 } from './services/roleService';
 import { getAllOfflineRegions } from './services/offlineMapStore';
 import { DEFAULT_UNIT_PREFERENCES } from './utils/unitFormat';
+import { detectRegionFromCoords, isValidRegionSelection } from './data/regionsData';
 import Dashboard from './components/Dashboard';
 import RoutePlanner from './components/RoutePlanner';
 import AlertsPanel from './components/AlertsPanel';
@@ -339,6 +342,9 @@ const App: React.FC = () => {
     }
     return savedPrefs.themeMode === 'light' ? 'light' : 'dark';
   });
+  const [regionSelection, setRegionSelection] = useState<RegionSelection>(() =>
+    isValidRegionSelection(savedPrefs.regionSelection) ? savedPrefs.regionSelection : 'auto'
+  );
 
   const toggleThemeMode = useCallback(() => {
     setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -484,6 +490,13 @@ const App: React.FC = () => {
   // Track which CONANP zones have already triggered an entry alert this session
   const alertedZonesRef = useRef<Set<string>>(new Set());
 
+  const detectedRegion: RegionId = useMemo(
+    () => detectRegionFromCoords(ownShip.lat, ownShip.lon),
+    [ownShip.lat, ownShip.lon]
+  );
+  const activeRegion: RegionId =
+    regionSelection === 'auto' ? detectedRegion : regionSelection;
+
   // Persist user preferences locally
   useEffect(() => {
     try {
@@ -495,6 +508,7 @@ const App: React.FC = () => {
           userRole,
           language,
           themeMode,
+          regionSelection,
           alarmSettings,
           fuelSettings,
           visualOptions,
@@ -511,6 +525,7 @@ const App: React.FC = () => {
     userRole,
     language,
     themeMode,
+    regionSelection,
     alarmSettings,
     fuelSettings,
     visualOptions,
@@ -570,6 +585,7 @@ const App: React.FC = () => {
         userRole,
         language,
         themeMode,
+        regionPreference: regionSelection,
         activeTripId: activeTripId || '',
         userProfile,
         visualOptions,
@@ -585,6 +601,7 @@ const App: React.FC = () => {
       userRole,
       language,
       themeMode,
+      regionSelection,
       activeTripId,
       userProfile,
       visualOptions,
@@ -756,6 +773,9 @@ const App: React.FC = () => {
           if (s.userRole) setUserRole(s.userRole);
           if (s.language) setLanguage(s.language);
           if (s.themeMode) setThemeMode(s.themeMode);
+          if (s.regionPreference && isValidRegionSelection(s.regionPreference)) {
+            setRegionSelection(s.regionPreference);
+          }
           if (s.visualOptions) {
             setVisualOptions((prev) => ({ ...prev, ...s.visualOptions }));
           }
@@ -1054,6 +1074,7 @@ const App: React.FC = () => {
           userRole,
           language,
           themeMode,
+          regionSelection,
           alarmSettings,
           fuelSettings,
           visualOptions,
@@ -1073,6 +1094,7 @@ const App: React.FC = () => {
     userRole,
     language,
     themeMode,
+    regionSelection,
     alarmSettings,
     fuelSettings,
     visualOptions,
@@ -1097,6 +1119,7 @@ const App: React.FC = () => {
       }
       if (s.language === 'en' || s.language === 'es') setLanguage(s.language);
       if (s.themeMode === 'light' || s.themeMode === 'dark') setThemeMode(s.themeMode);
+      if (isValidRegionSelection(s.regionSelection)) setRegionSelection(s.regionSelection);
       if (s.alarmSettings && typeof s.alarmSettings === 'object') {
         setAlarmSettings((prev) => ({ ...prev, ...s.alarmSettings }));
       }
@@ -1553,7 +1576,8 @@ const App: React.FC = () => {
         activeRoute,
         weather,
         operationMode,
-        language
+        language,
+        activeRegion
       );
       setNavAdvice(advice);
     } finally {
@@ -1915,6 +1939,10 @@ const App: React.FC = () => {
     themeMode,
     setThemeMode,
     toggleThemeMode,
+    regionSelection,
+    setRegionSelection,
+    detectedRegion,
+    activeRegion,
     isOnline,
     authUser,
     authReady,

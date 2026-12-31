@@ -6,6 +6,14 @@ export type UserRole = 'captain' | 'crew' | 'observer';
 export type AccessRole = 'admin' | 'moderator' | 'contributor' | 'viewer' | 'express_limited';
 export type Language = 'en' | 'es';
 export type ThemeMode = 'light' | 'dark';
+export type RegionId =
+  | 'baja_sur'
+  | 'pacific_california'
+  | 'gulf_caribbean'
+  | 'us_atlantic'
+  | 'alaska_pnw'
+  | 'global';
+export type RegionSelection = 'auto' | RegionId;
 
 export interface RoleAssignmentRecord {
   email: string;
@@ -355,6 +363,10 @@ export interface NavigationContextType {
   themeMode: ThemeMode;
   setThemeMode: React.Dispatch<React.SetStateAction<ThemeMode>>;
   toggleThemeMode: () => void;
+  regionSelection: RegionSelection;
+  setRegionSelection: React.Dispatch<React.SetStateAction<RegionSelection>>;
+  detectedRegion: RegionId;
+  activeRegion: RegionId;
   isOnline: boolean;
 
   // User Account, Access Role (RBAC) & Cloud Sync

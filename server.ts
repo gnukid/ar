@@ -113,6 +113,96 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+type ServerRegionId =
+  | 'baja_sur'
+  | 'pacific_california'
+  | 'gulf_caribbean'
+  | 'us_atlantic'
+  | 'alaska_pnw'
+  | 'global';
+
+interface ServerRegionPromptContext {
+  id: ServerRegionId;
+  label: string;
+  ecosystems: string;
+  conservationLaws: string;
+  windExamples: string;
+}
+
+const SERVER_REGION_CONTEXTS: Record<ServerRegionId, ServerRegionPromptContext> = {
+  baja_sur: {
+    id: 'baja_sur',
+    label: 'Baja California Sur & Sea of Cortez, Mexico',
+    ecosystems: 'Sea of Cortez reefs, mangrove lagoons, Pacific whale sanctuaries, cardón desert, oasis canyons, sierra oak-pine',
+    conservationLaws: 'CONANP marine/biosphere park rules, NOM-059-SEMARNAT, NOM-131-SEMARNAT, and CITES',
+    windExamples: 'Coromuel or northerly breezes',
+  },
+  pacific_california: {
+    id: 'pacific_california',
+    label: 'California & US Pacific Coast',
+    ecosystems: 'kelp forests, coastal upwelling zones, Channel Islands, estuaries, coastal chaparral, and Pacific beaches',
+    conservationLaws: 'NOAA National Marine Sanctuaries, US MMPA, Endangered Species Act (ESA), CDFW, and CITES',
+    windExamples: 'northwest afternoon sea breezes and Pacific groundswell',
+  },
+  gulf_caribbean: {
+    id: 'gulf_caribbean',
+    label: 'Gulf of Mexico, Florida & Caribbean',
+    ecosystems: 'coral reefs, seagrass meadows, mangrove estuaries, barrier islands, and tropical coastal flats',
+    conservationLaws: 'NOAA marine sanctuary rules, US MMPA, ESA, FWC manatee/turtle zones, and CITES',
+    windExamples: 'trade winds, afternoon squalls, and Gulf chop',
+  },
+  us_atlantic: {
+    id: 'us_atlantic',
+    label: 'US Atlantic & New England Coast',
+    ecosystems: 'North Atlantic shelf waters, salt marshes, barrier beaches, rocky coasts, and coastal forests',
+    conservationLaws: 'NOAA Right Whale speed zones, US MMPA, ESA, and CITES',
+    windExamples: 'coastal sea breezes, nor’easters, and tidal currents',
+  },
+  alaska_pnw: {
+    id: 'alaska_pnw',
+    label: 'Alaska & Pacific Northwest',
+    ecosystems: 'Inside Passage fjords, bull kelp beds, cold-water estuaries, and temperate coastal rainforest',
+    conservationLaws: 'NOAA / USFWS marine mammal viewing guidelines, US MMPA, ESA, and CITES',
+    windExamples: 'katabatic fjord winds, tidal rips, and Pacific swell',
+  },
+  global: {
+    id: 'global',
+    label: 'Global / Worldwide',
+    ecosystems: 'local marine, coastal, wetland, pelagic, or terrestrial habitats at the reported coordinates',
+    conservationLaws: 'IUCN Red List status, CITES, and applicable regional wildlife/marine park protections',
+    windExamples: 'local thermal winds, swell, and tidal currents',
+  },
+};
+
+function resolveServerRegionContext(
+  rawRegion: unknown,
+  lat?: unknown,
+  lon?: unknown
+): ServerRegionPromptContext {
+  if (typeof rawRegion === 'string' && rawRegion in SERVER_REGION_CONTEXTS) {
+    return SERVER_REGION_CONTEXTS[rawRegion as ServerRegionId];
+  }
+  if (isFiniteNumber(lat) && isFiniteNumber(lon)) {
+    if (lat >= 22.3 && lat <= 28.2 && lon >= -115.8 && lon <= -108.6) {
+      return SERVER_REGION_CONTEXTS.baja_sur;
+    }
+    if (lat >= 28.2 && lat <= 49.2 && lon >= -126.5 && lon <= -114.0) {
+      return SERVER_REGION_CONTEXTS.pacific_california;
+    }
+    if (lat >= 9.5 && lat <= 31.5 && lon >= -98.5 && lon <= -59.0) {
+      return SERVER_REGION_CONTEXTS.gulf_caribbean;
+    }
+    if (lat >= 31.5 && lat <= 47.0 && lon >= -82.0 && lon <= -64.5) {
+      return SERVER_REGION_CONTEXTS.us_atlantic;
+    }
+    if (lat >= 49.2 && lat <= 71.5 && lon >= -172.0 && lon <= -122.0) {
+      return SERVER_REGION_CONTEXTS.alaska_pnw;
+    }
+    return SERVER_REGION_CONTEXTS.global;
+  }
+  return SERVER_REGION_CONTEXTS.baja_sur;
+}
+
 function mapWmoCodeToLabel(code: unknown): string {
   const n = typeof code === 'number' ? code : -1;
   if (n === 0) return 'Clear Sky';
@@ -415,6 +505,12 @@ async function startServer() {
       });
     }
 
+    const routeRegion = resolveServerRegionContext(
+      req.body?.regionId,
+      waypoints[0]?.lat,
+      waypoints[0]?.lon
+    );
+
     const routeDescription = waypoints
       .map((wp, index) => `  ${index + 1}. ${wp.name} (Lat: ${wp.lat.toFixed(4)}, Lon: ${wp.lon.toFixed(4)})`)
       .join('\n');
@@ -427,30 +523,30 @@ async function startServer() {
     const prompt =
       mode === 'land'
         ? `
-    You are an expert Baja California Sur overland touring, desert safety, and Citizen Science field guide.
+    You are an expert overland touring, field safety, and Citizen Science guide for ${routeRegion.label}.
     Analyze the following planned land vehicle route and provide a concise briefing for drivers and wildlife observers.
 
     Waypoints:
     ${routeDescription}
 
     Cover briefly:
-    1. **Road & Terrain Hazards:** Unpaved/brecha tracks, arroyo/flash-flood washouts, remote cell coverage gaps, fuel/water planning.
-    2. **Weather & Exposure:** Heat, UV, desert wind, or mountain elevation considerations for this region.
-    3. **Flora & Fauna Observation Highlights:** Notable habitats (cardón desert, oasis, sierra oak-pine, coastal dunes) and CONANP conservation etiquette.
+    1. **Road & Terrain Hazards:** Unpaved tracks, washouts, remote cell coverage gaps, fuel/water planning.
+    2. **Weather & Exposure:** Heat, UV, wind, or elevation considerations for this region.
+    3. **Flora & Fauna Observation Highlights:** Notable habitats (${routeRegion.ecosystems}) and conservation etiquette (${routeRegion.conservationLaws}).
 
     ${langDirective}
   `
         : `
-    You are an expert Baja California Sur marine navigator and Citizen Science expedition advisor.
+    You are an expert marine navigator and Citizen Science expedition advisor for ${routeRegion.label}.
     Analyze the following planned sea route and provide a concise briefing for captains, crew, and wildlife observers.
 
     Waypoints:
     ${routeDescription}
 
     Cover briefly:
-    1. **Navigational Hazards:** Reefs, shallow channels, swell exposure, local winds (e.g., Coromuel or northerly breezes), or boat traffic.
+    1. **Navigational Hazards:** Reefs, shallow channels, swell exposure, local winds (e.g., ${routeRegion.windExamples}), or boat traffic.
     2. **Sea & Weather Patterns:** Typical wind/swell patterns and safe weather window reminders for this area.
-    3. **Protected Areas & Wildlife:** Relevant CONANP marine parks, NOM-131-SEMARNAT whale/wildlife distance reminders, and notable observation spots or anchorages.
+    3. **Protected Areas & Wildlife:** Relevant protections (${routeRegion.conservationLaws}) and notable observation spots or anchorages.
 
     ${langDirective}
   `;
@@ -562,12 +658,14 @@ async function startServer() {
         ? 'Reply in Spanish in 1 short sentence (max 18 words). No preamble.'
         : 'Reply in English in 1 short sentence (max 18 words). No preamble.';
 
+    const navRegion = resolveServerRegionContext(req.body?.regionId, ownShip.lat, ownShip.lon);
+
     let prompt = '';
     if (mode === 'land') {
       const speedKmh = ownShip.sog * 1.852;
       const windKmh = weather.windSpeed * 1.852;
       prompt = `
-    You are a concise field co-driver assisting an overland citizen science vehicle in Baja California Sur.
+    You are a concise field co-driver assisting an overland citizen science vehicle in ${navRegion.label}.
     Situation: Position (${ownShip.lat.toFixed(4)}, ${ownShip.lon.toFixed(4)}), Speed ${speedKmh.toFixed(0)} km/h, Heading ${ownShip.cog.toFixed(0)}°${routeData}
     Wind: ${windKmh.toFixed(0)} km/h from ${weather.windDirection.toFixed(0)}°.
     Provide one brief safety or field-touring cue (e.g., dust/wind caution, wildlife crossing, fuel/water check, or all clear).
@@ -585,7 +683,7 @@ async function startServer() {
           : '  - No targets in range.';
 
       prompt = `
-    You are an AI First Mate providing real-time, concise marine navigation advice in Baja California Sur.
+    You are an AI First Mate providing real-time, concise marine navigation advice in ${navRegion.label}.
     Focus on immediate safety (collision avoidance CPA < 1.0 NM & TCPA < 10 min), then wind/sea changes, then route efficiency.
     If there are no immediate issues, state "${language === 'es' ? 'Despejado. Mantener vigilancia y rumbo.' : 'All clear. Monitor conditions.'}"
 
@@ -638,23 +736,25 @@ ${aisData}
       return;
     }
 
+    const speciesRegion = resolveServerRegionContext(req.body?.regionId, lat, lon);
+
     const coordHint =
       isFiniteNumber(lat) && isFiniteNumber(lon)
-        ? `GPS location: ${lat.toFixed(4)}, ${lon.toFixed(4)} (Baja California Sur, Mexico region).`
-        : 'Region: Baja California Sur, Mexico (Sea of Cortez / Pacific coast / Sonoran desert).';
+        ? `GPS location: ${lat.toFixed(4)}, ${lon.toFixed(4)} (Bioregion: ${speciesRegion.label}).`
+        : `Bioregion: ${speciesRegion.label} (${speciesRegion.ecosystems}).`;
 
-    const promptText = `You are a field biologist assisting Citizen Science observers in Baja California Sur, Mexico.
+    const promptText = `You are a field biologist assisting Citizen Science observers in ${speciesRegion.label}.
 Analyze this field photograph and suggest the most likely Flora or Fauna identification for human verification.
 Context: ${operationMode === 'marine' ? 'Marine / coastal expedition' : 'Overland / terrestrial expedition'}. ${coordHint}
 Write bcsNotes and conservationNote in ${language === 'es' ? 'Spanish' : 'English'}.
 Rules:
 - Pick category strictly from: marine_fauna, terrestrial_fauna, coastal_flora, terrestrial_flora.
-- Provide concise group name (e.g., Whale, Sea Turtle, Cactus / Succulent, Mangrove, Raptor / Desert Bird).
+- Provide concise group name (e.g., Whale, Sea Turtle, Cactus / Succulent, Mangrove, Kelp / Macroalgae, Raptor / Bird).
 - Provide both English and Spanish common names and binomial scientificName (or genus/family if uncertain).
 - Set confidence honestly ("high", "medium", or "low")—use "low" if blurry, distant, or not clearly an organism.
 - Provide suggestedActionOrPhenology (e.g., "Breaching / Surface Active", "Flowering / Blooming", "Perching / Resting").
-- Keep bcsNotes to 1-2 brief sentences on distinguishing field marks in Baja California Sur.
-- Include conservationNote if protected under NOM-059-SEMARNAT, NOM-131-SEMARNAT, or CITES (or empty string if none).`;
+- Keep bcsNotes to 1-2 brief sentences on distinguishing field marks and range in ${speciesRegion.label}.
+- Include conservationNote if protected under ${speciesRegion.conservationLaws} (or empty string if none).`;
 
     try {
       const ai = getAiClient();

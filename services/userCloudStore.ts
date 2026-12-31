@@ -25,6 +25,7 @@ import {
   ObservationCategory,
   OfflineRegionBookmark,
   OperationMode,
+  RegionSelection,
   SurveyTransect,
   ThemeMode,
   UnitPreferences,
@@ -35,6 +36,7 @@ import {
   Waypoint,
 } from '../types';
 import { DEFAULT_UNIT_PREFERENCES } from '../utils/unitFormat';
+import { isValidRegionSelection } from '../data/regionsData';
 
 export interface CloudUserSettingsPayload {
   displayName?: string;
@@ -44,6 +46,7 @@ export interface CloudUserSettingsPayload {
   userRole: UserRole;
   language: Language;
   themeMode: ThemeMode;
+  regionPreference?: RegionSelection;
   activeTripId?: string;
   userProfile: UserExtendedProfile;
   visualOptions: VisualOptions;
@@ -60,6 +63,7 @@ export interface LoadedCloudState {
     userRole?: UserRole;
     language?: Language;
     themeMode?: ThemeMode;
+    regionPreference?: RegionSelection;
     activeTripId?: string;
     userProfile?: Partial<UserExtendedProfile>;
     visualOptions?: Partial<VisualOptions>;
@@ -225,6 +229,9 @@ function buildProfileDocData(uid: string, payload: CloudUserSettingsPayload) {
         : 'captain',
     language: payload.language === 'es' ? 'es' : 'en',
     themeMode: payload.themeMode === 'light' ? 'light' : 'dark',
+    regionPreference: isValidRegionSelection(payload.regionPreference)
+      ? payload.regionPreference
+      : 'auto',
     preferredUnits: p.preferredUnits === 'imperial' ? 'imperial' : 'metric_nautical',
     unitPreferences: unitPrefs,
     fieldErgonomics: ergonomics,
@@ -351,6 +358,9 @@ export async function loadUserCloudState(uid: string): Promise<LoadedCloudState>
           d.userRole === 'crew' || d.userRole === 'observer' ? d.userRole : 'captain',
         language: d.language === 'es' ? 'es' : 'en',
         themeMode: d.themeMode === 'light' ? 'light' : 'dark',
+        regionPreference: isValidRegionSelection(d.regionPreference)
+          ? d.regionPreference
+          : undefined,
         activeTripId: typeof d.activeTripId === 'string' ? d.activeTripId : undefined,
         userProfile: {
           preferredUnits: d.preferredUnits === 'imperial' ? 'imperial' : 'metric_nautical',

@@ -48,6 +48,11 @@
           "enum": ["light", "dark"],
           "description": "Light or Dark display theme."
         },
+        "regionPreference": {
+          "type": "string",
+          "enum": ["auto", "baja_sur", "pacific_california", "gulf_caribbean", "us_atlantic", "alaska_pnw", "global"],
+          "description": "Bioregion selection for species identification & field catalogs (auto-detects from GPS with Baja Sur Sea of Cortez as primary default)."
+        },
         "preferredUnits": {
           "type": "string",
           "enum": ["metric_nautical", "imperial"],

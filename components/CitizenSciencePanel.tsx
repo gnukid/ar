@@ -4,6 +4,8 @@ import { NavigationContext } from '../App';
 import {
   CitizenScienceObservation,
   ObservationCategory,
+  RegionId,
+  RegionSelection,
   SheetTabInfo,
   SpeciesAiSuggestion,
   SpreadsheetSummary,
@@ -39,7 +41,6 @@ import {
   exportObservationsINaturalistCSV,
 } from '../services/exportService';
 import {
-  BAJA_SPECIES_PRESETS,
   FAUNA_ACTIONS,
   FLORA_PHENOLOGY,
   HABITAT_OPTIONS,
@@ -47,6 +48,12 @@ import {
   OBSERVATION_CATEGORIES,
   TAXON_GROUPS_BY_CATEGORY,
 } from '../data/bajaSurData';
+import {
+  BIOREGIONS,
+  detectRegionFromCoords,
+  getRegionMeta,
+  getSpeciesPresetsForRegion,
+} from '../data/regionsData';
 import {
   DEFAULT_UNIT_PREFERENCES,
   formatCoordinates,
@@ -151,6 +158,9 @@ const CitizenSciencePanel: React.FC = () => {
   const clearCitizenSciencePickedCoord = navData?.clearCitizenSciencePickedCoord;
   const authUser = navData?.authUser ?? null;
   const unitPreferences = navData?.unitPreferences ?? DEFAULT_UNIT_PREFERENCES;
+  const regionSelection: RegionSelection = navData?.regionSelection ?? 'auto';
+  const setRegionSelection = navData?.setRegionSelection;
+  const activeRegion: RegionId = navData?.activeRegion ?? 'baja_sur';
 
   const isEs = language === 'es';
 
@@ -256,9 +266,34 @@ const CitizenSciencePanel: React.FC = () => {
   const isFloraCategory = category === 'coastal_flora' || category === 'terrestrial_flora';
   const groupOptions = TAXON_GROUPS_BY_CATEGORY[category];
   const actionOptions = isFloraCategory ? FLORA_PHENOLOGY : FAUNA_ACTIONS;
+
+  const effectiveRegion: RegionId = useMemo(() => {
+    if (regionSelection !== 'auto') return regionSelection;
+    const parsedLat = latInput.trim() !== '' ? Number(latInput) : null;
+    const parsedLon = lonInput.trim() !== '' ? Number(lonInput) : null;
+    if (
+      parsedLat !== null &&
+      parsedLon !== null &&
+      Number.isFinite(parsedLat) &&
+      Number.isFinite(parsedLon)
+    ) {
+      return detectRegionFromCoords(parsedLat, parsedLon);
+    }
+    return activeRegion;
+  }, [regionSelection, latInput, lonInput, activeRegion]);
+
+  const effectiveRegionMeta = useMemo(
+    () => getRegionMeta(effectiveRegion),
+    [effectiveRegion]
+  );
+
+  const speciesPresetsForRegion = useMemo(
+    () => getSpeciesPresetsForRegion(effectiveRegion),
+    [effectiveRegion]
+  );
   const speciesPresetsForCategory = useMemo(
-    () => BAJA_SPECIES_PRESETS.filter((sp) => sp.category === category),
-    [category]
+    () => speciesPresetsForRegion.filter((sp) => sp.category === category),
+    [speciesPresetsForRegion, category]
   );
 
   const pendingLocalSightings = useMemo(
@@ -338,7 +373,7 @@ const CitizenSciencePanel: React.FC = () => {
 
   const handleSelectSpeciesPreset = (presetScientific: string) => {
     if (!presetScientific) return;
-    const preset = BAJA_SPECIES_PRESETS.find((p) => p.scientificName === presetScientific);
+    const preset = speciesPresetsForRegion.find((p) => p.scientificName === presetScientific);
     if (!preset) return;
     setCategory(preset.category);
     setFaunaType(preset.group);
@@ -582,10 +617,16 @@ const CitizenSciencePanel: React.FC = () => {
     try {
       const latNum = latInput.trim() !== '' ? Number(latInput) : null;
       const lonNum = lonInput.trim() !== '' ? Number(lonInput) : null;
-      const suggestion = await identifySpeciesFromPhoto(photoFile, operationMode, language, {
-        lat: latNum !== null && Number.isFinite(latNum) ? latNum : null,
-        lon: lonNum !== null && Number.isFinite(lonNum) ? lonNum : null,
-      });
+      const suggestion = await identifySpeciesFromPhoto(
+        photoFile,
+        operationMode,
+        language,
+        {
+          lat: latNum !== null && Number.isFinite(latNum) ? latNum : null,
+          lon: lonNum !== null && Number.isFinite(lonNum) ? lonNum : null,
+        },
+        effectiveRegion
+      );
       setAiSuggestion(suggestion);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Unable to identify photo.');
@@ -1237,12 +1278,14 @@ const CitizenSciencePanel: React.FC = () => {
           </div>
           <div>
             <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight">
-              {isEs ? 'Ciencia Ciudadana — Flora y Fauna BCS' : 'Citizen Science — Baja Sur Flora & Fauna'}
+              {isEs
+                ? `Ciencia Ciudadana — ${effectiveRegionMeta.shortNameEs}`
+                : `Citizen Science — ${effectiveRegionMeta.shortNameEn} Flora & Fauna`}
             </h1>
             <p className="text-xs text-slate-600 dark:text-slate-400">
               {isEs
-                ? 'Registro sin conexión (IndexedDB) · Exportación científica · Sincronización con Google Sheets'
-                : 'Offline-first field log · Scientific exports · Optional Google Sheets & Drive sync'}
+                ? 'Registro sin conexión · Identificación regional de especies · Sincronización en la nube y Sheets'
+                : 'Offline-first field log · Region-aware species ID · Cloud & optional Google Sheets sync'}
             </p>
           </div>
         </div>
@@ -1598,28 +1641,70 @@ const CitizenSciencePanel: React.FC = () => {
               })}
             </div>
 
-            {/* Baja Sur Species Quick-Select */}
-            <div className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
-              <label className="block text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 mb-1">
-                <i className="fas fa-book-open mr-1"></i>
-                {isEs ? 'Catálogo rápido de Baja California Sur' : 'Baja Sur Species Quick-Fill'}
-              </label>
-              <select
-                value=""
-                onChange={(e) => handleSelectSpeciesPreset(e.target.value)}
-                className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-              >
-                <option value="">
-                  {isEs
-                    ? `— Elegir especie común (${speciesPresetsForCategory.length}) —`
-                    : `— Select common BCS species (${speciesPresetsForCategory.length}) —`}
-                </option>
-                {speciesPresetsForCategory.map((sp) => (
-                  <option key={sp.scientificName} value={sp.scientificName}>
-                    {isEs ? `${sp.nameEs} (${sp.nameEn})` : `${sp.nameEn} (${sp.nameEs})`} — {sp.scientificName}
+            {/* Bioregion Auto-Detect Selector + Regional Species Quick-Select */}
+            <div className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <label className="text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 flex items-center gap-1">
+                  <i className="fas fa-globe-americas"></i>
+                  <span>
+                    {isEs ? 'Bioregión de Identificación' : 'Species ID Bioregion'}
+                  </span>
+                </label>
+                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/50 border border-cyan-200 dark:border-cyan-500/30 text-cyan-800 dark:text-cyan-300">
+                  {regionSelection === 'auto'
+                    ? isEs
+                      ? `Auto: ${effectiveRegionMeta.shortNameEs}`
+                      : `Auto: ${effectiveRegionMeta.shortNameEn}`
+                    : isEs
+                      ? effectiveRegionMeta.shortNameEs
+                      : effectiveRegionMeta.shortNameEn}
+                </span>
+              </div>
+
+              {setRegionSelection && (
+                <select
+                  value={regionSelection}
+                  onChange={(e) => setRegionSelection(e.target.value as RegionSelection)}
+                  aria-label={isEs ? 'Seleccionar bioregión' : 'Select bioregion'}
+                  className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="auto">
+                    {isEs
+                      ? `Auto-detectar por GPS (${effectiveRegionMeta.shortNameEs})`
+                      : `Auto-Detect from GPS (${effectiveRegionMeta.shortNameEn})`}
                   </option>
-                ))}
-              </select>
+                  {BIOREGIONS.map((reg) => (
+                    <option key={reg.id} value={reg.id}>
+                      {isEs ? reg.nameEs : reg.nameEn}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <i className="fas fa-book-open mr-1 text-cyan-600 dark:text-cyan-400"></i>
+                  {isEs
+                    ? `Catálogo rápido — ${effectiveRegionMeta.shortNameEs}`
+                    : `${effectiveRegionMeta.shortNameEn} Species Quick-Fill`}
+                </label>
+                <select
+                  value=""
+                  onChange={(e) => handleSelectSpeciesPreset(e.target.value)}
+                  className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="">
+                    {isEs
+                      ? `— Elegir especie común (${speciesPresetsForCategory.length}) —`
+                      : `— Select common species (${speciesPresetsForCategory.length}) —`}
+                  </option>
+                  {speciesPresetsForCategory.map((sp) => (
+                    <option key={sp.scientificName} value={sp.scientificName}>
+                      {isEs ? `${sp.nameEs} (${sp.nameEn})` : `${sp.nameEn} (${sp.nameEs})`} — {sp.scientificName}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             {/* Timestamp & Count */}

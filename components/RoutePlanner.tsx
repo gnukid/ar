@@ -65,6 +65,7 @@ const RoutePlanner: React.FC = () => {
     operationMode,
     setOperationMode,
     language,
+    activeRegion,
     authUser,
     signInUser,
     savedTrips,
@@ -144,7 +145,12 @@ const RoutePlanner: React.FC = () => {
     if (!activeRoute) return;
     setIsLoading(true);
     setAdvice('');
-    const result = await getRouteAdvice(activeRoute.waypoints, operationMode, language);
+    const result = await getRouteAdvice(
+      activeRoute.waypoints,
+      operationMode,
+      language,
+      activeRegion
+    );
     setAdvice(result);
     setIsLoading(false);
   };

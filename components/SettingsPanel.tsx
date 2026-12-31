@@ -8,11 +8,13 @@ import {
   FuelUnit,
   Language,
   OperationMode,
+  RegionSelection,
   SpeedUnit,
   TemperatureUnit,
   UserRole,
 } from '../types';
 import { UNIT_PRESETS } from '../utils/unitFormat';
+import { BIOREGIONS, getRegionMeta } from '../data/regionsData';
 import {
   ACCESS_ROLE_META,
   ASSIGNABLE_ROLES,
@@ -126,9 +128,16 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     importLocalBackup,
     savedTrips,
     localSightings,
+    regionSelection,
+    setRegionSelection,
+    detectedRegion,
+    activeRegion,
+    jumpSimulationTo,
   } = navData;
 
   const isEs = language === 'es';
+  const detectedRegionMeta = getRegionMeta(detectedRegion);
+  const activeRegionMeta = getRegionMeta(activeRegion);
   const [backupFeedback, setBackupFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -675,6 +684,69 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <option value="simulation">{isEs ? 'Simulación Baja Sur' : 'Demo Simulation'}</option>
                 </select>
               </label>
+            </div>
+
+            {/* Bioregion & Species Identification Catalog */}
+            <div className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg p-3 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <i className="fas fa-globe-americas text-cyan-600 dark:text-cyan-400"></i>
+                  {isEs
+                    ? 'Bioregión de Identificación de Especies'
+                    : 'Species Identification Bioregion'}
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-950/60 border border-cyan-200 dark:border-cyan-500/30 text-cyan-800 dark:text-cyan-300">
+                  {regionSelection === 'auto'
+                    ? isEs
+                      ? `Auto: ${detectedRegionMeta.shortNameEs}`
+                      : `Auto: ${detectedRegionMeta.shortNameEn}`
+                    : isEs
+                      ? activeRegionMeta.shortNameEs
+                      : activeRegionMeta.shortNameEn}
+                </span>
+              </div>
+              <select
+                value={regionSelection}
+                onChange={(e) => setRegionSelection(e.target.value as RegionSelection)}
+                className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2.5 py-1.5 text-slate-900 dark:text-white"
+              >
+                <option value="auto">
+                  {isEs
+                    ? `Auto-detectar por GPS (${detectedRegionMeta.shortNameEs})`
+                    : `Auto-Detect from GPS (${detectedRegionMeta.shortNameEn})`}
+                </option>
+                {BIOREGIONS.map((reg) => (
+                  <option key={reg.id} value={reg.id}>
+                    {isEs ? reg.nameEs : reg.nameEn}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">
+                {isEs ? activeRegionMeta.subtitleEs : activeRegionMeta.subtitleEn}
+                {' · '}
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  {isEs
+                    ? activeRegionMeta.conservationFrameworkEs
+                    : activeRegionMeta.conservationFrameworkEn}
+                </span>
+              </p>
+              {gpsSource === 'simulation' && activeRegion !== 'global' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    jumpSimulationTo(
+                      activeRegionMeta.defaultCenter.lat,
+                      activeRegionMeta.defaultCenter.lon
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white hover:bg-cyan-50 dark:bg-navy-900 dark:hover:bg-cyan-950/50 border border-slate-300 dark:border-navy-700 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300 transition-colors"
+                >
+                  <i className="fas fa-crosshairs"></i>
+                  {isEs
+                    ? `Mover simulación a ${activeRegionMeta.shortNameEs}`
+                    : `Center Demo Map on ${activeRegionMeta.shortNameEn}`}
+                </button>
+              )}
             </div>
           </div>
 

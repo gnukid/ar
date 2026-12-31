@@ -273,6 +273,7 @@ service cloud.firestore {
           'userRole',
           'language',
           'themeMode',
+          'regionPreference',
           'preferredUnits',
           'unitPreferences',
           'fieldErgonomics',
@@ -307,6 +308,7 @@ service cloud.firestore {
         && data.userRole in ['captain', 'crew', 'observer']
         && data.language in ['en', 'es']
         && data.themeMode in ['light', 'dark']
+        && (!('regionPreference' in data) || data.regionPreference in ['auto', 'baja_sur', 'pacific_california', 'gulf_caribbean', 'us_atlantic', 'alaska_pnw', 'global'])
         && data.preferredUnits in ['metric_nautical', 'imperial']
         && data.vesselName is string && data.vesselName.size() <= 120
         && data.callSignOrPlate is string && data.callSignOrPlate.size() <= 64

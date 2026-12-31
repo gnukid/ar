@@ -6,13 +6,15 @@ import {
   WeatherData,
   OperationMode,
   Language,
+  RegionId,
   SpeciesAiSuggestion,
 } from '../types';
 
 export async function getRouteAdvice(
   waypoints: Waypoint[],
   mode: OperationMode = 'marine',
-  language: Language = 'en'
+  language: Language = 'en',
+  regionId?: RegionId
 ): Promise<string> {
   if (waypoints.length < 2) {
     return language === 'es'
@@ -26,7 +28,7 @@ export async function getRouteAdvice(
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ waypoints, mode, language }),
+      body: JSON.stringify({ waypoints, mode, language, regionId }),
     });
 
     const data = await response.json().catch(() => ({}));
@@ -54,7 +56,8 @@ export async function getDynamicNavAdvice(
   activeRoute: Route | null,
   weather: WeatherData,
   mode: OperationMode = 'marine',
-  language: Language = 'en'
+  language: Language = 'en',
+  regionId?: RegionId
 ): Promise<string> {
   try {
     const response = await fetch('/api/gemini/dynamic-advice', {
@@ -69,6 +72,7 @@ export async function getDynamicNavAdvice(
         weather,
         mode,
         language,
+        regionId,
       }),
     });
 
@@ -133,7 +137,8 @@ export async function identifySpeciesFromPhoto(
   file: File,
   operationMode: OperationMode,
   language: Language,
-  coords?: { lat: number | null; lon: number | null }
+  coords?: { lat: number | null; lon: number | null },
+  regionId?: RegionId
 ): Promise<SpeciesAiSuggestion> {
   const { base64, mimeType } = await compressImageToBase64(file);
 
@@ -149,6 +154,7 @@ export async function identifySpeciesFromPhoto(
       language,
       lat: coords?.lat ?? undefined,
       lon: coords?.lon ?? undefined,
+      regionId,
     }),
   });
 

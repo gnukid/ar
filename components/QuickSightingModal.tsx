@@ -4,16 +4,23 @@ import {
   CitizenScienceObservation,
   ObservationCategory,
   QuickSightingDraftCoord,
+  RegionId,
+  RegionSelection,
   SpeciesAiSuggestion,
 } from '../types';
 import {
-  BAJA_SPECIES_PRESETS,
   FAUNA_ACTIONS,
   FLORA_PHENOLOGY,
   HABITAT_OPTIONS,
   OBSERVATION_CATEGORIES,
   TAXON_GROUPS_BY_CATEGORY,
 } from '../data/bajaSurData';
+import {
+  BIOREGIONS,
+  detectRegionFromCoords,
+  getRegionMeta,
+  getSpeciesPresetsForRegion,
+} from '../data/regionsData';
 import { saveOfflinePhotoBlob } from '../services/offlineStore';
 import { identifySpeciesFromPhoto } from '../services/geminiService';
 import { formatCoordinates } from '../utils/unitFormat';
@@ -58,6 +65,8 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
     openCitizenScienceAtCoord,
     authUser,
     unitPreferences,
+    regionSelection,
+    setRegionSelection,
   } = nav;
   const isEs = language === 'es';
 
@@ -80,9 +89,20 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
   const [isSaving, setIsSaving] = useState(false);
 
   const isFlora = category === 'coastal_flora' || category === 'terrestrial_flora';
+  const effectiveRegion: RegionId = useMemo(
+    () =>
+      regionSelection === 'auto'
+        ? detectRegionFromCoords(coord.lat, coord.lon)
+        : regionSelection,
+    [regionSelection, coord.lat, coord.lon]
+  );
+  const effectiveRegionMeta = useMemo(
+    () => getRegionMeta(effectiveRegion),
+    [effectiveRegion]
+  );
   const presets = useMemo(
-    () => BAJA_SPECIES_PRESETS.filter((p) => p.category === category),
-    [category]
+    () => getSpeciesPresetsForRegion(effectiveRegion, category),
+    [effectiveRegion, category]
   );
 
   const handleCatChange = (next: ObservationCategory) => {
@@ -100,7 +120,13 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
     setIsIdentifying(true);
     setErrorMsg(null);
     try {
-      const suggestion = await identifySpeciesFromPhoto(photoFile, operationMode, language, coord);
+      const suggestion = await identifySpeciesFromPhoto(
+        photoFile,
+        operationMode,
+        language,
+        coord,
+        effectiveRegion
+      );
       setAiSuggestion(suggestion);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'AI identification unavailable.');
@@ -233,6 +259,29 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
             ))}
           </div>
 
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-300 shrink-0">
+              <i className="fas fa-globe-americas mr-1"></i>
+              {isEs ? 'Región:' : 'Region:'}
+            </span>
+            <select
+              value={regionSelection}
+              onChange={(e) => setRegionSelection(e.target.value as RegionSelection)}
+              className="flex-1 min-w-0 bg-slate-50 dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2 py-1 text-[11px] text-slate-900 dark:text-white"
+            >
+              <option value="auto">
+                {isEs
+                  ? `Auto (${effectiveRegionMeta.shortNameEs})`
+                  : `Auto-Detect (${effectiveRegionMeta.shortNameEn})`}
+              </option>
+              {BIOREGIONS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {isEs ? r.nameEs : r.nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <select
             value=""
             onChange={(e) => {
@@ -246,7 +295,9 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
             className="w-full bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-2 text-xs text-slate-900 dark:text-white"
           >
             <option value="">
-              {isEs ? '— Selección rápida de especie BCS —' : '— Quick-select Baja Sur species —'}
+              {isEs
+                ? `— Selección rápida (${effectiveRegionMeta.shortNameEs}) —`
+                : `— Quick-select ${effectiveRegionMeta.shortNameEn} species —`}
             </option>
             {presets.map((p) => (
               <option key={p.scientificName} value={p.scientificName}>
