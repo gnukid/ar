@@ -3,8 +3,19 @@ import React from 'react';
 export type OperationMode = 'marine' | 'land';
 export type GpsSourceMode = 'live' | 'simulation';
 export type UserRole = 'captain' | 'crew' | 'observer';
+export type AccessRole = 'admin' | 'moderator' | 'contributor' | 'viewer' | 'express_limited';
 export type Language = 'en' | 'es';
 export type ThemeMode = 'light' | 'dark';
+
+export interface RoleAssignmentRecord {
+  email: string;
+  role: AccessRole;
+  label: string;
+  assignedByUid: string;
+  assignedByEmail: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
 
 export type ObservationCategory =
   | 'marine_fauna'
@@ -179,6 +190,14 @@ export interface CitizenScienceObservation {
   operationMode?: OperationMode;
   syncStatus: 'synced' | 'pending_sync' | 'local_only';
   localPhotoBlobKey?: string;
+  cloudSynced?: boolean;
+  updatedAtMs?: number;
+  // Optional Darwin Core / CONANP academic & government field metadata
+  coordinateUncertaintyM?: number;
+  seaStateBeaufort?: string;
+  waterTempC?: number;
+  effortMinutes?: number;
+  samplingProtocol?: string;
 }
 
 export interface ProtectedAreaZone {
@@ -232,6 +251,97 @@ export interface PickedMapCoord {
   ts: number;
 }
 
+export interface UserTrip extends Route {
+  plannedDate?: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+  synced?: boolean;
+}
+
+export interface UserCrewDefaults {
+  observerName: string;
+  boatName: string;
+  captainName: string;
+  guideName: string;
+}
+
+export type SpeedUnit = 'kts' | 'kmh' | 'mph';
+export type DistanceUnit = 'nm' | 'km' | 'mi';
+export type DepthElevationUnit = 'm' | 'ft' | 'fm';
+export type TemperatureUnit = 'c' | 'f';
+export type FuelUnit = 'l' | 'gal';
+export type CoordFormat = 'dd' | 'ddm' | 'dms';
+
+export interface UnitPreferences {
+  speedUnit: SpeedUnit;
+  distanceUnit: DistanceUnit;
+  depthElevationUnit: DepthElevationUnit;
+  temperatureUnit: TemperatureUnit;
+  fuelUnit: FuelUnit;
+  coordFormat: CoordFormat;
+}
+
+export interface FieldErgonomics {
+  keepScreenAwake: boolean;
+  muteAlarmAudio: boolean;
+  trackIntervalSec: number;
+}
+
+export interface OfflineRegionBookmark {
+  id: string;
+  name: string;
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+  minZoom: number;
+  maxZoom: number;
+}
+
+export interface UserExtendedProfile {
+  preferredUnits: 'metric_nautical' | 'imperial';
+  unitPreferences: UnitPreferences;
+  fieldErgonomics: FieldErgonomics;
+  offlineRegionBookmarks: OfflineRegionBookmark[];
+  vesselName: string;
+  callSignOrPlate: string;
+  vhfChannel: string;
+  conanpPermitId: string;
+  homePort: string;
+  defaultAnchorRadiusMeters: number;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  linkedSheetId: string;
+  lastSessionLabel?: string;
+  crewDefaults: UserCrewDefaults;
+}
+
+export interface LastMapView {
+  lat: number;
+  lon: number;
+  zoom: number;
+  mapTypeId?: 'hybrid' | 'satellite' | 'roadmap' | 'terrain';
+}
+
+export interface AuthUserSummary {
+  uid: string;
+  displayName: string | null;
+  email: string | null;
+  photoURL: string | null;
+  emailVerified: boolean;
+}
+
+export type CloudSyncStatus = 'signed_out' | 'loading' | 'synced' | 'saving' | 'offline' | 'error';
+
+export interface SaveTripInput {
+  id?: string;
+  name: string;
+  description?: string;
+  plannedDate?: string;
+  mode?: OperationMode;
+  waypoints?: Waypoint[];
+}
+
 export interface NavigationContextType {
   // Core Telemetry & Modes
   operationMode: OperationMode;
@@ -246,6 +356,41 @@ export interface NavigationContextType {
   setThemeMode: React.Dispatch<React.SetStateAction<ThemeMode>>;
   toggleThemeMode: () => void;
   isOnline: boolean;
+
+  // User Account, Access Role (RBAC) & Cloud Sync
+  authUser: AuthUserSummary | null;
+  authReady: boolean;
+  accessRole: AccessRole;
+  isRootAdmin: boolean;
+  roleAssignments: RoleAssignmentRecord[];
+  isLoadingRoles: boolean;
+  refreshRoleAssignments: () => Promise<void>;
+  assignUserRole: (email: string, role: AccessRole, label?: string) => Promise<void>;
+  revokeUserRole: (email: string) => Promise<void>;
+  cloudSyncStatus: CloudSyncStatus;
+  cloudSyncError: string | null;
+  lastCloudSyncAt: number | null;
+  signInUser: () => Promise<void>;
+  signOutUser: () => Promise<void>;
+  syncNowToCloud: () => Promise<void>;
+  userProfile: UserExtendedProfile;
+  setUserProfile: React.Dispatch<React.SetStateAction<UserExtendedProfile>>;
+  unitPreferences: UnitPreferences;
+  setUnitPreferences: (updater: Partial<UnitPreferences>) => void;
+  fieldErgonomics: FieldErgonomics;
+  setFieldErgonomics: (updater: Partial<FieldErgonomics>) => void;
+  syncOfflineRegionBookmarks: () => Promise<void>;
+  exportLocalBackup: () => string;
+  importLocalBackup: (jsonText: string) => Promise<{ trips: number; sightings: number }>;
+  lastMapView: LastMapView | null;
+  setLastMapView: (view: LastMapView) => void;
+
+  // Saved Trips (User Waypoint Collections)
+  savedTrips: UserTrip[];
+  activeTripId: string | null;
+  saveRouteAsTrip: (input: SaveTripInput) => Promise<UserTrip>;
+  loadTrip: (tripId: string) => void;
+  deleteTrip: (tripId: string) => Promise<void>;
 
   ownShip: OwnShipData;
   aisTargets: AisTarget[];

@@ -1,16 +1,29 @@
 import React, { useContext } from 'react';
 import InstrumentDisplay from './InstrumentDisplay';
 import { NavigationContext } from '../App';
-import { AisTarget } from '../types';
+import { AisTarget, UnitPreferences } from '../types';
 import NavAdvisor from './NavAdvisor';
 import { BAJA_PROTECTED_AREAS, OBSERVATION_CATEGORIES } from '../data/bajaSurData';
+import {
+  depthElevationUnitLabel,
+  formatDepthOrElevValue,
+  formatDistanceFromNm,
+  formatSpeed,
+  formatSpeedValue,
+  formatTemperatureValue,
+  speedUnitLabel,
+  temperatureUnitLabel,
+} from '../utils/unitFormat';
 
-const AisTargetListItem: React.FC<{ target: AisTarget }> = ({ target }) => (
+const AisTargetListItem: React.FC<{ target: AisTarget; unitPreferences: UnitPreferences }> = ({
+  target,
+  unitPreferences,
+}) => (
   <li className="flex justify-between items-center px-3 py-2 border-b border-slate-200 dark:border-navy-800 hover:bg-slate-50 dark:hover:bg-navy-800/50 transition-colors">
     <div className="min-w-0">
       <p className="font-semibold text-xs text-slate-900 dark:text-white truncate">{target.name}</p>
       <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-        SOG {target.sog.toFixed(1)}kn · COG {target.cog.toFixed(0)}°
+        SOG {formatSpeed(target.sog, unitPreferences.speedUnit, 1)} · COG {target.cog.toFixed(0)}°
       </p>
     </div>
     <div className="text-right shrink-0 ml-2">
@@ -19,7 +32,7 @@ const AisTargetListItem: React.FC<{ target: AisTarget }> = ({ target }) => (
           target.cpa < 1.0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
         }`}
       >
-        CPA {target.cpa.toFixed(1)} NM
+        CPA {formatDistanceFromNm(target.cpa, unitPreferences.distanceUnit, 1)}
       </p>
       <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">
         TCPA {target.tcpa.toFixed(0)}m
@@ -44,6 +57,7 @@ const DataPanel: React.FC = () => {
     allSightings,
     openQuickSighting,
     setActiveView,
+    unitPreferences,
   } = navData;
 
   const isLand = operationMode === 'land';
@@ -63,8 +77,8 @@ const DataPanel: React.FC = () => {
           <>
             <InstrumentDisplay
               label={isEs ? 'VELOCIDAD' : 'SPEED'}
-              value={(ownShip.sog * 1.852).toFixed(0)}
-              unit="km/h"
+              value={formatSpeedValue(ownShip.sog, unitPreferences.speedUnit, 0)}
+              unit={speedUnitLabel(unitPreferences.speedUnit)}
             />
             <InstrumentDisplay
               label={isEs ? 'RUMBO' : 'HDG'}
@@ -73,29 +87,41 @@ const DataPanel: React.FC = () => {
             />
             <InstrumentDisplay
               label={isEs ? 'ELEVACIÓN' : 'ELEV'}
-              value={ownShip.altitude != null ? ownShip.altitude.toFixed(0) : '—'}
-              unit="m"
+              value={
+                ownShip.altitude != null
+                  ? formatDepthOrElevValue(ownShip.altitude, unitPreferences.depthElevationUnit, 0)
+                  : '—'
+              }
+              unit={depthElevationUnitLabel(unitPreferences.depthElevationUnit)}
             />
             <InstrumentDisplay
               label={isEs ? 'TEMP' : 'TEMP'}
-              value={weather.temperatureC != null ? weather.temperatureC.toFixed(0) : '—'}
-              unit="°C"
+              value={
+                weather.temperatureC != null
+                  ? formatTemperatureValue(weather.temperatureC, unitPreferences.temperatureUnit, 0)
+                  : '—'
+              }
+              unit={temperatureUnitLabel(unitPreferences.temperatureUnit)}
             />
           </>
         ) : (
           <>
-            <InstrumentDisplay label="SOG" value={ownShip.sog.toFixed(1)} unit="kn" />
+            <InstrumentDisplay
+              label="SOG"
+              value={formatSpeedValue(ownShip.sog, unitPreferences.speedUnit, 1)}
+              unit={speedUnitLabel(unitPreferences.speedUnit)}
+            />
             <InstrumentDisplay label="HDG" value={ownShip.heading.toFixed(0)} unit="°" />
             <InstrumentDisplay
               label={isEs ? 'PROF.' : 'DEPTH'}
-              value={ownShip.depth.toFixed(1)}
-              unit="m"
+              value={formatDepthOrElevValue(ownShip.depth, unitPreferences.depthElevationUnit, 1)}
+              unit={depthElevationUnitLabel(unitPreferences.depthElevationUnit)}
               valueClassName={ownShip.depth < 4 ? 'text-amber-700 dark:text-amber-300' : ''}
             />
             <InstrumentDisplay
               label={isEs ? 'VIENTO' : 'WIND'}
-              value={weather.windSpeed.toFixed(0)}
-              unit="kn"
+              value={formatSpeedValue(weather.windSpeed, unitPreferences.speedUnit, 0)}
+              unit={speedUnitLabel(unitPreferences.speedUnit)}
             />
           </>
         )}
@@ -128,15 +154,20 @@ const DataPanel: React.FC = () => {
           <span className="font-sans font-semibold text-slate-900 dark:text-white">
             {weather.conditionLabel || (isEs ? 'Despejado' : 'Fair')}
           </span>
-          {weather.temperatureC != null && <span>{weather.temperatureC.toFixed(1)}°C</span>}
+          {weather.temperatureC != null && (
+            <span>
+              {formatTemperatureValue(weather.temperatureC, unitPreferences.temperatureUnit, 1)}
+              {temperatureUnitLabel(unitPreferences.temperatureUnit)}
+            </span>
+          )}
           <span>
-            {isLand
-              ? `${(weather.windSpeed * 1.852).toFixed(0)} km/h`
-              : `${weather.windSpeed.toFixed(0)} kn`}{' '}
-            @{weather.windDirection.toFixed(0)}°
+            {formatSpeed(weather.windSpeed, unitPreferences.speedUnit, 0)} @{weather.windDirection.toFixed(0)}°
           </span>
           {!isLand && weather.waveHeightM != null && (
-            <span className="text-cyan-700 dark:text-cyan-300">Swell {weather.waveHeightM.toFixed(1)}m</span>
+            <span className="text-cyan-700 dark:text-cyan-300">
+              Swell {formatDepthOrElevValue(weather.waveHeightM, unitPreferences.depthElevationUnit, 1)}
+              {depthElevationUnitLabel(unitPreferences.depthElevationUnit)}
+            </span>
           )}
           {weather.uvIndex != null && (
             <span className={weather.uvIndex >= 8 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-600 dark:text-slate-400'}>
@@ -186,12 +217,12 @@ const DataPanel: React.FC = () => {
                   </div>
                   <span
                     className={`text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
-                      s.syncStatus === 'synced'
+                      s.syncStatus === 'synced' || s.cloudSynced
                         ? 'text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/80'
                         : 'text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/80'
                     }`}
                   >
-                    {s.syncStatus === 'synced' ? 'Sync' : 'Local'}
+                    {s.syncStatus === 'synced' ? 'Sheet' : s.cloudSynced ? 'Cloud' : 'Local'}
                   </span>
                 </li>
               );
@@ -223,7 +254,13 @@ const DataPanel: React.FC = () => {
           </h2>
           <ul className="max-h-48 overflow-y-auto">
             {aisTargets.length > 0 ? (
-              aisTargets.map((target) => <AisTargetListItem key={target.id} target={target} />)
+              aisTargets.map((target) => (
+                <AisTargetListItem
+                  key={target.id}
+                  target={target}
+                  unitPreferences={unitPreferences}
+                />
+              ))
             ) : (
               <li className="p-3 text-center text-xs text-slate-500 dark:text-slate-400">
                 {isEs ? 'Sin embarcaciones AIS en rango.' : 'No AIS targets in range.'}
@@ -247,7 +284,9 @@ const DataPanel: React.FC = () => {
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   {zone.designation}
-                  {zone.maxSpeedKnots != null && !isLand ? ` · Max ${zone.maxSpeedKnots} kn` : ''}
+                  {zone.maxSpeedKnots != null && !isLand
+                    ? ` · Max ${formatSpeed(zone.maxSpeedKnots, unitPreferences.speedUnit, 0)}`
+                    : ''}
                 </p>
               </li>
             ))}

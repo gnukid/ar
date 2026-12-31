@@ -17,6 +17,7 @@ import {
   latLonToWorldPx,
   worldPxToLatLon,
 } from '../services/offlineMapStore';
+import { formatCoordinates, formatDistanceFromNm } from '../utils/unitFormat';
 
 // --- HELPER FUNCTIONS ---
 const haversineDistanceNM = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -267,7 +268,14 @@ const Dashboard: React.FC = () => {
   const navData = useContext(NavigationContext);
   const mapContainerRef = useRef<HTMLDivElement>(null);
 
-  const [view, setView] = useState({ zoom: 11, center: { lat: 24.32, lon: -110.32 } });
+  const [view, setView] = useState(() =>
+    navData?.lastMapView
+      ? {
+          zoom: navData.lastMapView.zoom,
+          center: { lat: navData.lastMapView.lat, lon: navData.lastMapView.lon },
+        }
+      : { zoom: 11, center: { lat: 24.32, lon: -110.32 } }
+  );
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [isFollowing, setIsFollowing] = useState(true);
   const [contextMenu, setContextMenu] = useState<{
@@ -276,7 +284,18 @@ const Dashboard: React.FC = () => {
     lat: number;
     lon: number;
   } | null>(null);
-  const [mapTypeId, setMapTypeId] = useState<GoogleMapTypeId>('hybrid');
+  const [mapTypeId, setMapTypeId] = useState<GoogleMapTypeId>(
+    () => navData?.lastMapView?.mapTypeId ?? 'hybrid'
+  );
+  const lastAppliedCloudViewRef = useRef<string>('');
+  const lastWrittenViewSigRef = useRef<string>(
+    navData?.lastMapView
+      ? `${navData.lastMapView.lat.toFixed(3)},${navData.lastMapView.lon.toFixed(3)},${navData.lastMapView.zoom},${navData.lastMapView.mapTypeId ?? 'hybrid'}`
+      : ''
+  );
+  const viewCenterRef = useRef(view.center);
+  viewCenterRef.current = view.center;
+  const prevIsLandRef = useRef<boolean>(navData?.operationMode === 'land');
   const [isMapOptionsOpen, setIsMapOptionsOpen] = useState(false);
   const [isOfflineModalOpen, setIsOfflineModalOpen] = useState(false);
   const [showOfflineSeamark, setShowOfflineSeamark] = useState(true);
@@ -387,12 +406,53 @@ const Dashboard: React.FC = () => {
     startTrackRecording,
     stopTrackRecording,
     transects,
+    lastMapView,
+    setLastMapView,
+    setActiveView,
+    unitPreferences,
+    syncOfflineRegionBookmarks,
   } = navData;
 
   const isEs = language === 'es';
   const isLand = operationMode === 'land';
   const isLight = themeMode === 'light';
   const isPointerMode = mapPickTarget !== null;
+
+  // Apply cloud-reloaded map zoom & style whenever a new external lastMapView arrives
+  useEffect(() => {
+    if (!lastMapView) return;
+    const sig = `${lastMapView.lat.toFixed(3)},${lastMapView.lon.toFixed(3)},${lastMapView.zoom},${lastMapView.mapTypeId ?? 'hybrid'}`;
+    if (sig === lastWrittenViewSigRef.current || sig === lastAppliedCloudViewRef.current) return;
+    lastAppliedCloudViewRef.current = sig;
+    lastWrittenViewSigRef.current = sig;
+    setView((prev) => ({
+      zoom: lastMapView.zoom,
+      center: isFollowing ? prev.center : { lat: lastMapView.lat, lon: lastMapView.lon },
+    }));
+    if (lastMapView.mapTypeId) {
+      setMapTypeId(lastMapView.mapTypeId);
+    }
+  }, [lastMapView, isFollowing]);
+
+  // Debounce-save last map view & map type without writing on live/simulated GPS follow ticks
+  const trackedManualLat = isFollowing ? null : Number(view.center.lat.toFixed(3));
+  const trackedManualLon = isFollowing ? null : Number(view.center.lon.toFixed(3));
+  useEffect(() => {
+    const lat = trackedManualLat ?? Number(viewCenterRef.current.lat.toFixed(3));
+    const lon = trackedManualLon ?? Number(viewCenterRef.current.lon.toFixed(3));
+    const sig = `${lat.toFixed(3)},${lon.toFixed(3)},${view.zoom},${mapTypeId}`;
+    if (sig === lastWrittenViewSigRef.current) return;
+    const timer = window.setTimeout(() => {
+      lastWrittenViewSigRef.current = sig;
+      setLastMapView({
+        lat,
+        lon,
+        zoom: view.zoom,
+        mapTypeId,
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [trackedManualLat, trackedManualLon, view.zoom, mapTypeId, setLastMapView]);
 
   useEffect(() => {
     if (mapPickTarget === 'quick_sighting' || mapPickTarget === 'citizen_science') {
@@ -415,8 +475,10 @@ const Dashboard: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mapPickTarget, pinnedPoint, cancelMapPick]);
 
-  // Default map type gently when switching Marine <-> Land
+  // Default map type gently only when switching Marine <-> Land (do not overwrite restored cloud mapTypeId)
   useEffect(() => {
+    if (prevIsLandRef.current === isLand) return;
+    prevIsLandRef.current = isLand;
     setMapTypeId(isLand ? 'terrain' : 'hybrid');
   }, [isLand]);
 
@@ -963,7 +1025,7 @@ const Dashboard: React.FC = () => {
           <div className="pointer-events-auto bg-white/95 dark:bg-navy-950/90 backdrop-blur-md border border-slate-300 dark:border-navy-700 rounded-lg px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs shadow-lg">
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-cyan-800 dark:text-cyan-300 font-semibold tabular-nums">
-                {ownShip.lat.toFixed(5)}, {ownShip.lon.toFixed(5)}
+                {formatCoordinates(ownShip.lat, ownShip.lon, unitPreferences.coordFormat)}
               </span>
               <button
                 type="button"
@@ -1076,8 +1138,10 @@ const Dashboard: React.FC = () => {
                 </button>
               </div>
               <p className="font-mono text-center tabular-nums">
-                <span className="text-xl font-bold">{mobInfo.range.toFixed(2)}</span> NM ·{' '}
-                <span className="text-xl font-bold">{mobInfo.bearing.toFixed(0)}</span>°
+                <span className="text-xl font-bold">
+                  {formatDistanceFromNm(mobInfo.range, unitPreferences.distanceUnit, 2)}
+                </span>{' '}
+                · <span className="text-xl font-bold">{mobInfo.bearing.toFixed(0)}</span>°
               </p>
             </div>
           )}
@@ -1355,7 +1419,7 @@ const Dashboard: React.FC = () => {
                   <span>{isEs ? 'Punto Marcado' : 'Marked Map Point'}</span>
                 </p>
                 <p className="text-[11px] font-mono text-cyan-700 dark:text-cyan-300 tabular-nums">
-                  WGS-84: {pinnedPoint.lat.toFixed(5)}, {pinnedPoint.lon.toFixed(5)}
+                  WGS-84: {formatCoordinates(pinnedPoint.lat, pinnedPoint.lon, unitPreferences.coordFormat)}
                 </p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -1391,22 +1455,42 @@ const Dashboard: React.FC = () => {
               )}
 
               {/* Add Waypoint */}
-              <form onSubmit={handlePinAddWaypoint} className="flex gap-1.5">
-                <input
-                  type="text"
-                  value={pinWaypointName}
-                  onChange={(e) => setPinWaypointName(e.target.value)}
-                  placeholder={isEs ? 'Nombre de waypoint (opcional)' : 'Waypoint name (optional)'}
-                  className="flex-1 min-w-0 bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-fuchsia-500"
-                />
-                <button
-                  type="submit"
-                  className="px-2.5 py-1.5 rounded-md bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <i className="fas fa-plus-circle mr-1"></i>
-                  {isEs ? 'Waypoint' : 'Add Waypoint'}
-                </button>
-              </form>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400">
+                  <span className="truncate">
+                    {isEs ? 'Destino:' : 'Target:'}{' '}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {activeRoute?.name || (isEs ? 'Nueva Ruta' : 'New Route')}
+                    </strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPinnedPoint(null);
+                      setActiveView('route');
+                    }}
+                    className="text-cyan-700 dark:text-cyan-300 hover:underline shrink-0 ml-2 font-semibold"
+                  >
+                    {isEs ? 'Viajes →' : 'Trips →'}
+                  </button>
+                </div>
+                <form onSubmit={handlePinAddWaypoint} className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={pinWaypointName}
+                    onChange={(e) => setPinWaypointName(e.target.value)}
+                    placeholder={isEs ? 'Nombre de waypoint (opcional)' : 'Waypoint name (optional)'}
+                    className="flex-1 min-w-0 bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-fuchsia-500"
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1.5 rounded-md bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
+                  >
+                    <i className="fas fa-plus-circle mr-1"></i>
+                    {isEs ? 'Waypoint' : 'Add Waypoint'}
+                  </button>
+                </form>
+              </div>
 
               {/* Add Field Note */}
               <form onSubmit={handlePinAddFieldNote} className="flex gap-1.5">
@@ -1606,7 +1690,10 @@ const Dashboard: React.FC = () => {
           activeWaypoint={activeRoute?.waypoints?.[0] ?? null}
           onClose={() => setIsOfflineModalOpen(false)}
           onJumpToBounds={handleJumpToOfflineBounds}
-          onOfflineDataChanged={() => setOfflineCacheVersion((v) => v + 1)}
+          onOfflineDataChanged={() => {
+            setOfflineCacheVersion((v) => v + 1);
+            void syncOfflineRegionBookmarks();
+          }}
         />
       )}
     </div>

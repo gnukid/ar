@@ -1,0 +1,970 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net — default-deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES & MULTI-ROLE RBAC ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(emailKey) {
+      return emailKey is string
+        && emailKey.size() >= 5
+        && emailKey.size() <= 200
+        && emailKey.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    // Root bootstrapped admins (strictly paired with verified email)
+    function isBootstrappedAdminEmail(emailKey) {
+      return emailKey in [
+        'ooto.outoftheoffice@gmail.com',
+        'ootoout@gmail.com'
+      ];
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && isBootstrappedAdminEmail(callerEmail());
+    }
+
+    function hasRoleDoc() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/roleAssignments/$(callerEmail()));
+    }
+
+    function assignedRole() {
+      return isBootstrappedAdmin()
+        ? 'admin'
+        : (hasRoleDoc()
+            ? get(/databases/$(database)/documents/roleAssignments/$(callerEmail())).data.role
+            : 'contributor');
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (hasRoleDoc() && get(/databases/$(database)/documents/roleAssignments/$(callerEmail())).data.role == 'admin');
+    }
+
+    function isModeratorOrAdmin() {
+      return isBootstrappedAdmin()
+        || (hasRoleDoc() && get(/databases/$(database)/documents/roleAssignments/$(callerEmail())).data.role in ['admin', 'moderator']);
+    }
+
+    function canContributeFull() {
+      return isVerifiedUser() && assignedRole() in ['admin', 'moderator', 'contributor'];
+    }
+
+    function canWriteExpressOrAbove() {
+      return isVerifiedUser() && assignedRole() in ['admin', 'moderator', 'contributor', 'express_limited'];
+    }
+
+    function isExpressLimited() {
+      return isVerifiedUser() && !isBootstrappedAdmin() && assignedRole() == 'express_limited';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSafeHttpsUrl(val, maxLen) {
+      return val is string && (val == '' || (val.size() <= maxLen && val.matches('^https://.+')));
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidLatLon(lat, lon) {
+      return lat is number && lat >= -90 && lat <= 90
+        && lon is number && lon >= -180 && lon <= 180;
+    }
+
+    function isBoundedList(maxLimit) {
+      return request.query.limit != null && request.query.limit >= 1 && request.query.limit <= maxLimit;
+    }
+
+    function userProfileExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- COMPACT NESTED MAP VALIDATION HELPERS (EXPRESSION-BUDGET SAFE < 650) ---
+    function isValidCrewDefaults(c) {
+      return c is map
+        && c.keys().hasOnly(['observerName', 'boatName', 'captainName', 'guideName'])
+        && c.observerName is string && c.observerName.size() <= 100
+        && c.boatName is string && c.boatName.size() <= 100
+        && c.captainName is string && c.captainName.size() <= 100
+        && c.guideName is string && c.guideName.size() <= 100;
+    }
+
+    function isValidVisualOptions(v) {
+      return v is map
+        && v.keys().hasOnly([
+          'showMaps',
+          'showGrid',
+          'showTopography',
+          'showDepthContours',
+          'showSurface',
+          'showWeatherOverlay',
+          'showSightings',
+          'showProtectedAreas',
+          'showTrack',
+          'showTransects'
+        ])
+        && v.showMaps is bool
+        && v.showGrid is bool
+        && v.showTopography is bool
+        && v.showDepthContours is bool
+        && v.showSurface is bool
+        && v.showWeatherOverlay is bool
+        && v.showSightings is bool
+        && v.showProtectedAreas is bool
+        && v.showTrack is bool
+        && v.showTransects is bool;
+    }
+
+    function isValidAlarmSettings(a) {
+      return a is map
+        && a.keys().hasOnly([
+          'cpaThresholdNm',
+          'tcpaThresholdMin',
+          'minDepthMeters',
+          'geofenceAlertsEnabled'
+        ])
+        && a.cpaThresholdNm is number && a.cpaThresholdNm >= 0.05 && a.cpaThresholdNm <= 20
+        && a.tcpaThresholdMin is number && a.tcpaThresholdMin >= 1 && a.tcpaThresholdMin <= 120
+        && a.minDepthMeters is number && a.minDepthMeters >= 0.5 && a.minDepthMeters <= 100
+        && a.geofenceAlertsEnabled is bool;
+    }
+
+    function isValidFuelSettings(f) {
+      return f is map
+        && f.keys().hasOnly([
+          'tankCapacityLiters',
+          'currentFuelPercent',
+          'marineBurnLitersPerHour',
+          'cruiseSpeedKnots',
+          'landConsumptionLitersPer100Km',
+          'landCruiseKmh',
+          'reservePercent'
+        ])
+        && f.tankCapacityLiters is number && f.tankCapacityLiters >= 1 && f.tankCapacityLiters <= 100000
+        && f.currentFuelPercent is number && f.currentFuelPercent >= 0 && f.currentFuelPercent <= 100
+        && f.marineBurnLitersPerHour is number && f.marineBurnLitersPerHour >= 0.1 && f.marineBurnLitersPerHour <= 2000
+        && f.cruiseSpeedKnots is number && f.cruiseSpeedKnots >= 1 && f.cruiseSpeedKnots <= 80
+        && f.landConsumptionLitersPer100Km is number && f.landConsumptionLitersPer100Km >= 1 && f.landConsumptionLitersPer100Km <= 100
+        && f.landCruiseKmh is number && f.landCruiseKmh >= 5 && f.landCruiseKmh <= 200
+        && f.reservePercent is number && f.reservePercent >= 0 && f.reservePercent <= 80;
+    }
+
+    function isValidLastMapView(m) {
+      return m is map
+        && m.keys().hasOnly(['lat', 'lon', 'zoom', 'mapTypeId'])
+        && m.lat is number && m.lat >= -90 && m.lat <= 90
+        && m.lon is number && m.lon >= -180 && m.lon <= 180
+        && m.zoom is number && m.zoom >= 3 && m.zoom <= 20
+        && m.mapTypeId in ['hybrid', 'satellite', 'roadmap', 'terrain'];
+    }
+
+    function isValidUnitPreferences(u) {
+      return u is map
+        && u.keys().hasOnly([
+          'speedUnit',
+          'distanceUnit',
+          'depthElevationUnit',
+          'temperatureUnit',
+          'fuelUnit',
+          'coordFormat'
+        ])
+        && u.speedUnit in ['kts', 'kmh', 'mph']
+        && u.distanceUnit in ['nm', 'km', 'mi']
+        && u.depthElevationUnit in ['m', 'ft', 'fm']
+        && u.temperatureUnit in ['c', 'f']
+        && u.fuelUnit in ['l', 'gal']
+        && u.coordFormat in ['dd', 'ddm', 'dms'];
+    }
+
+    function isValidFieldErgonomics(e) {
+      return e is map
+        && e.keys().hasOnly(['keepScreenAwake', 'muteAlarmAudio', 'trackIntervalSec'])
+        && e.keepScreenAwake is bool
+        && e.muteAlarmAudio is bool
+        && e.trackIntervalSec is number && e.trackIntervalSec >= 5 && e.trackIntervalSec <= 600;
+    }
+
+    function isValidBookmarkList(b) {
+      return b is list
+        && b.size() <= 25
+        && (b.size() == 0 || (
+          b[0] is map
+          && b[0].keys().hasOnly(['id', 'name', 'north', 'south', 'east', 'west', 'minZoom', 'maxZoom'])
+          && b[0].id is string && b[0].id.size() >= 1 && b[0].id.size() <= 128
+          && b[0].name is string && b[0].name.size() <= 120
+          && b[0].south is number && b[0].north is number && b[0].south >= -90 && b[0].north >= b[0].south && b[0].north <= 90
+          && b[0].west is number && b[0].east is number && b[0].west >= -180 && b[0].east <= 180
+          && b[0].minZoom is number && b[0].maxZoom is number && b[0].minZoom >= 1 && b[0].minZoom <= b[0].maxZoom && b[0].maxZoom <= 20
+        ));
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidRoleAssignment(data, emailKey) {
+      return data.keys().hasAll(['email', 'role', 'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'role', 'label', 'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt'])
+        && isValidEmailKey(data.email)
+        && data.email == emailKey
+        && data.role in ['admin', 'moderator', 'contributor', 'viewer', 'express_limited']
+        && isOptionalString(data, 'label', 120)
+        && isValidId(data.assignedByUid)
+        && data.assignedByUid == request.auth.uid
+        && isValidEmailKey(data.assignedByEmail)
+        && data.assignedByEmail == callerEmail()
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfileScalars(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'operationMode',
+          'gpsSource',
+          'userRole',
+          'language',
+          'themeMode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'operationMode',
+          'gpsSource',
+          'userRole',
+          'language',
+          'themeMode',
+          'preferredUnits',
+          'unitPreferences',
+          'fieldErgonomics',
+          'offlineRegionBookmarks',
+          'vesselName',
+          'callSignOrPlate',
+          'vhfChannel',
+          'conanpPermitId',
+          'homePort',
+          'defaultAnchorRadiusMeters',
+          'emergencyContactName',
+          'emergencyContactPhone',
+          'linkedSheetId',
+          'activeTripId',
+          'crewDefaults',
+          'visualOptions',
+          'alarmSettings',
+          'fuelSettings',
+          'lastMapView',
+          'lastSessionLabel',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && (data.email == '' || data.email.lower() == callerEmail())
+        && data.operationMode in ['marine', 'land']
+        && data.gpsSource in ['live', 'simulation']
+        && data.userRole in ['captain', 'crew', 'observer']
+        && data.language in ['en', 'es']
+        && data.themeMode in ['light', 'dark']
+        && data.preferredUnits in ['metric_nautical', 'imperial']
+        && data.vesselName is string && data.vesselName.size() <= 120
+        && data.callSignOrPlate is string && data.callSignOrPlate.size() <= 64
+        && data.vhfChannel is string && data.vhfChannel.size() <= 32
+        && data.conanpPermitId is string && data.conanpPermitId.size() <= 80
+        && data.homePort is string && data.homePort.size() <= 120
+        && data.defaultAnchorRadiusMeters is number && data.defaultAnchorRadiusMeters >= 10 && data.defaultAnchorRadiusMeters <= 1000
+        && data.emergencyContactName is string && data.emergencyContactName.size() <= 120
+        && data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 40
+        && data.linkedSheetId is string && data.linkedSheetId.size() <= 128
+        && data.activeTripId is string && data.activeTripId.size() <= 128
+        && data.lastSessionLabel is string && data.lastSessionLabel.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfileMaps(data) {
+      return isValidCrewDefaults(data.crewDefaults)
+        && isValidVisualOptions(data.visualOptions)
+        && isValidAlarmSettings(data.alarmSettings)
+        && isValidFuelSettings(data.fuelSettings)
+        && (!('unitPreferences' in data) || isValidUnitPreferences(data.unitPreferences))
+        && (!('fieldErgonomics' in data) || isValidFieldErgonomics(data.fieldErgonomics))
+        && (!('offlineRegionBookmarks' in data) || isValidBookmarkList(data.offlineRegionBookmarks))
+        && (!('lastMapView' in data) || isValidLastMapView(data.lastMapView));
+    }
+
+    function isValidUserProfileUpdateMaps(data, prev) {
+      return (('crewDefaults' in prev && data.crewDefaults == prev.crewDefaults) || isValidCrewDefaults(data.crewDefaults))
+        && (('visualOptions' in prev && data.visualOptions == prev.visualOptions) || isValidVisualOptions(data.visualOptions))
+        && (('alarmSettings' in prev && data.alarmSettings == prev.alarmSettings) || isValidAlarmSettings(data.alarmSettings))
+        && (('fuelSettings' in prev && data.fuelSettings == prev.fuelSettings) || isValidFuelSettings(data.fuelSettings))
+        && (!('unitPreferences' in data) || ('unitPreferences' in prev && data.unitPreferences == prev.unitPreferences) || isValidUnitPreferences(data.unitPreferences))
+        && (!('fieldErgonomics' in data) || ('fieldErgonomics' in prev && data.fieldErgonomics == prev.fieldErgonomics) || isValidFieldErgonomics(data.fieldErgonomics))
+        && (!('offlineRegionBookmarks' in data) || ('offlineRegionBookmarks' in prev && data.offlineRegionBookmarks == prev.offlineRegionBookmarks) || isValidBookmarkList(data.offlineRegionBookmarks))
+        && (!('lastMapView' in data) || ('lastMapView' in prev && data.lastMapView == prev.lastMapView) || isValidLastMapView(data.lastMapView));
+    }
+
+    function isValidWaypointList(listData, maxWaypoints) {
+      return listData is list
+        && listData.size() <= maxWaypoints
+        && (listData.size() == 0 || (
+          listData[0] is map
+          && listData[0].keys().hasAll(['id', 'name', 'lat', 'lon'])
+          && listData[0].keys().hasOnly(['id', 'name', 'lat', 'lon', 'notes'])
+          && isValidId(listData[0].id)
+          && listData[0].name is string && listData[0].name.size() >= 1 && listData[0].name.size() <= 120
+          && isValidLatLon(listData[0].lat, listData[0].lon)
+          && isOptionalString(listData[0], 'notes', 300)
+        ));
+    }
+
+    function isValidUserTrip(data, userId, tripId, maxWaypoints) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'mode', 'waypoints', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'description', 'mode', 'plannedDate', 'waypoints', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == tripId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptionalString(data, 'description', 500)
+        && data.mode in ['marine', 'land']
+        && isOptionalString(data, 'plannedDate', 32)
+        && isValidWaypointList(data.waypoints, maxWaypoints)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStationList(listData) {
+      return listData is list
+        && listData.size() <= 60
+        && (listData.size() == 0 || (
+          listData[0] is map
+          && listData[0].keys().hasAll(['id', 'label', 'lat', 'lon'])
+          && listData[0].keys().hasOnly(['id', 'label', 'lat', 'lon'])
+          && isValidId(listData[0].id)
+          && listData[0].label is string && listData[0].label.size() >= 1 && listData[0].label.size() <= 40
+          && isValidLatLon(listData[0].lat, listData[0].lon)
+        ));
+    }
+
+    function isValidUserTransect(data, userId, transectId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'mode', 'stations', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'mode', 'stations', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == transectId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.mode in ['marine', 'land']
+        && isValidStationList(data.stations)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserFieldNote(data, userId, noteId) {
+      return data.keys().hasAll(['id', 'ownerId', 'note', 'lat', 'lon', 'mode', 'clientTimestamp', 'createdAt'])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'note',
+          'lat',
+          'lon',
+          'sog',
+          'cog',
+          'depth',
+          'windSpeed',
+          'mode',
+          'clientTimestamp',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == noteId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 600
+        && isValidLatLon(data.lat, data.lon)
+        && isOptionalNumber(data, 'sog', 0, 200)
+        && isOptionalNumber(data, 'cog', 0, 360)
+        && isOptionalNumber(data, 'depth', 0, 12000)
+        && isOptionalNumber(data, 'windSpeed', 0, 250)
+        && data.mode in ['marine', 'land']
+        && data.clientTimestamp is number && data.clientTimestamp >= 1577836800000 && data.clientTimestamp <= 4102444800000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserSighting(data, userId, sightingId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'timestamp',
+          'category',
+          'identification',
+          'count',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'timestamp',
+          'category',
+          'faunaType',
+          'identification',
+          'scientificName',
+          'count',
+          'action',
+          'habitat',
+          'lifeStageOrCondition',
+          'notes',
+          'lat',
+          'lon',
+          'gpsCoordinates',
+          'observerName',
+          'boatName',
+          'captainName',
+          'guideName',
+          'photoUrl',
+          'photoFileName',
+          'weatherSnapshot',
+          'operationMode',
+          'syncStatus',
+          'coordinateUncertaintyM',
+          'seaStateBeaufort',
+          'waterTempC',
+          'effortMinutes',
+          'samplingProtocol',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == sightingId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.timestamp is string && data.timestamp.size() <= 64
+        && data.category in ['marine_fauna', 'terrestrial_fauna', 'coastal_flora', 'terrestrial_flora']
+        && data.faunaType is string && data.faunaType.size() <= 120
+        && data.identification is string && data.identification.size() >= 1 && data.identification.size() <= 160
+        && data.scientificName is string && data.scientificName.size() <= 160
+        && data.count is number && data.count >= 1 && data.count <= 100000
+        && data.action is string && data.action.size() <= 120
+        && data.habitat is string && data.habitat.size() <= 120
+        && data.lifeStageOrCondition is string && data.lifeStageOrCondition.size() <= 120
+        && data.notes is string && data.notes.size() <= 1200
+        && (('lat' in data) == ('lon' in data))
+        && (!('lat' in data) || isValidLatLon(data.lat, data.lon))
+        && data.gpsCoordinates is string && data.gpsCoordinates.size() <= 80
+        && data.observerName is string && data.observerName.size() <= 120
+        && data.boatName is string && data.boatName.size() <= 120
+        && data.captainName is string && data.captainName.size() <= 120
+        && data.guideName is string && data.guideName.size() <= 120
+        && isSafeHttpsUrl(data.photoUrl, 500)
+        && data.photoFileName is string && data.photoFileName.size() <= 200
+        && data.weatherSnapshot is string && data.weatherSnapshot.size() <= 300
+        && data.operationMode in ['marine', 'land']
+        && data.syncStatus in ['synced', 'pending_sync', 'local_only']
+        && isOptionalNumber(data, 'coordinateUncertaintyM', 0, 50000)
+        && isOptionalString(data, 'seaStateBeaufort', 64)
+        && isOptionalNumber(data, 'waterTempC', -5, 50)
+        && isOptionalNumber(data, 'effortMinutes', 0, 1440)
+        && isOptionalString(data, 'samplingProtocol', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // PII-Free Public / Community Citizen Science Sighting (Darwin Core / CONANP ready)
+    function isValidPublicSighting(data, sightingId) {
+      return data.keys().hasAll([
+          'id',
+          'contributorId',
+          'contributorAlias',
+          'timestamp',
+          'category',
+          'identification',
+          'count',
+          'lat',
+          'lon',
+          'operationMode',
+          'license',
+          'coordinatesFuzzed',
+          'moderationStatus',
+          'verifiedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'contributorId',
+          'contributorAlias',
+          'timestamp',
+          'category',
+          'faunaType',
+          'identification',
+          'scientificName',
+          'count',
+          'action',
+          'habitat',
+          'lifeStageOrCondition',
+          'notes',
+          'lat',
+          'lon',
+          'photoUrl',
+          'weatherSnapshot',
+          'operationMode',
+          'coordinateUncertaintyM',
+          'seaStateBeaufort',
+          'waterTempC',
+          'effortMinutes',
+          'samplingProtocol',
+          'license',
+          'coordinatesFuzzed',
+          'moderationStatus',
+          'verifiedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == sightingId
+        && isValidId(data.contributorId)
+        && data.contributorAlias is string && data.contributorAlias.size() <= 80
+        && data.timestamp is string && data.timestamp.size() <= 64
+        && data.category in ['marine_fauna', 'terrestrial_fauna', 'coastal_flora', 'terrestrial_flora']
+        && isOptionalString(data, 'faunaType', 120)
+        && data.identification is string && data.identification.size() >= 1 && data.identification.size() <= 160
+        && isOptionalString(data, 'scientificName', 160)
+        && data.count is number && data.count >= 1 && data.count <= 100000
+        && isOptionalString(data, 'action', 120)
+        && isOptionalString(data, 'habitat', 120)
+        && isOptionalString(data, 'lifeStageOrCondition', 120)
+        && isOptionalString(data, 'notes', 1200)
+        && isValidLatLon(data.lat, data.lon)
+        && (!('photoUrl' in data) || isSafeHttpsUrl(data.photoUrl, 500))
+        && isOptionalString(data, 'weatherSnapshot', 300)
+        && data.operationMode in ['marine', 'land']
+        && isOptionalNumber(data, 'coordinateUncertaintyM', 0, 50000)
+        && isOptionalString(data, 'seaStateBeaufort', 64)
+        && isOptionalNumber(data, 'waterTempC', -5, 50)
+        && isOptionalNumber(data, 'effortMinutes', 0, 1440)
+        && isOptionalString(data, 'samplingProtocol', 120)
+        && data.license in ['CC-BY-4.0', 'CC0-1.0']
+        && data.coordinatesFuzzed is bool
+        && data.moderationStatus in ['pending_review', 'verified', 'flagged', 'archived']
+        && (data.verifiedBy == '' || isValidId(data.verifiedBy))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- /roleAssignments/{emailKey} (Admin-Managed Multi-Role RBAC Registry) ---
+    // Roles: admin | moderator | contributor | viewer | express_limited
+    // Bootstrapped root admins: ooto.outoftheoffice@gmail.com, ootoout@gmail.com
+    match /roleAssignments/{emailKey} {
+      // Only Admins can list all role assignments (bounded query)
+      allow list: if isAdmin() && isBoundedList(100);
+
+      // Users may read their own role assignment (even when doc doesn't exist yet); Admins may read any
+      allow get: if isValidEmailKey(emailKey) && (
+        (isVerifiedUser() && callerEmail() == emailKey)
+        || isAdmin()
+      );
+
+      // Only Admins can assign roles; root admins cannot be overwritten with a lower role
+      allow create: if isAdmin()
+        && isValidEmailKey(emailKey)
+        && !isBootstrappedAdminEmail(emailKey)
+        && isValidRoleAssignment(incoming(), emailKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Only Admins can change an assigned role; cannot modify root admins or demote self
+      allow update: if isAdmin()
+        && isValidEmailKey(emailKey)
+        && !isBootstrappedAdminEmail(emailKey)
+        && emailKey != callerEmail()
+        && isValidRoleAssignment(incoming(), emailKey)
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'role',
+          'label',
+          'assignedByUid',
+          'assignedByEmail',
+          'updatedAt'
+        ]);
+
+      // Only Admins can revoke a role assignment; cannot revoke root admins or self
+      allow delete: if isAdmin()
+        && isValidEmailKey(emailKey)
+        && !isBootstrappedAdminEmail(emailKey)
+        && emailKey != callerEmail();
+    }
+
+    // --- /publicSightings/{sightingId} (Moderated PII-Free Public Contributions) ---
+    match /publicSightings/{sightingId} {
+      // Public/Viewer/Express read ONLY verified sightings; Contributors also see own; Moderators/Admins see all
+      allow get: if isValidId(sightingId) && (
+        (resource != null && existing().moderationStatus == 'verified')
+        || isModeratorOrAdmin()
+        || (isVerifiedUser() && (resource == null || existing().contributorId == request.auth.uid))
+      );
+
+      // Bounded list query: verified public records, own submissions, or full moderation queue for Moderator/Admin
+      allow list: if isBoundedList(100) && (
+        existing().moderationStatus == 'verified'
+        || isModeratorOrAdmin()
+        || (isVerifiedUser() && existing().contributorId == request.auth.uid)
+      );
+
+      // Only Contributor, Moderator, or Admin may submit public sightings (Viewers & Express Limited blocked)
+      allow create: if canContributeFull()
+        && isValidId(sightingId)
+        && isValidPublicSighting(incoming(), sightingId)
+        && incoming().contributorId == request.auth.uid
+        && incoming().moderationStatus == 'pending_review'
+        && incoming().verifiedBy == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && userProfileExists(request.auth.uid);
+
+      // Tiered Action-Based Update with Terminal State Lock ('archived')
+      allow update: if isVerifiedUser()
+        && isValidId(sightingId)
+        && isValidPublicSighting(incoming(), sightingId)
+        && incoming().id == existing().id
+        && incoming().contributorId == existing().contributorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().moderationStatus != 'archived' || isModeratorOrAdmin())
+        && (
+          // Tier 1 (Contributor+): Revise own unverified/flagged submission (cannot self-verify)
+          (
+            canContributeFull()
+            && existing().contributorId == request.auth.uid
+            && existing().moderationStatus in ['pending_review', 'flagged']
+            && incoming().moderationStatus == 'pending_review'
+            && incoming().verifiedBy == existing().verifiedBy
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'contributorAlias',
+              'timestamp',
+              'category',
+              'faunaType',
+              'identification',
+              'scientificName',
+              'count',
+              'action',
+              'habitat',
+              'lifeStageOrCondition',
+              'notes',
+              'lat',
+              'lon',
+              'photoUrl',
+              'weatherSnapshot',
+              'operationMode',
+              'coordinateUncertaintyM',
+              'seaStateBeaufort',
+              'waterTempC',
+              'effortMinutes',
+              'samplingProtocol',
+              'license',
+              'coordinatesFuzzed',
+              'moderationStatus',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Tier 2 (Moderator / Admin): Review, verify, flag, fuzz coordinates, or archive
+          (
+            isModeratorOrAdmin()
+            && incoming().verifiedBy == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'moderationStatus',
+              'verifiedBy',
+              'notes',
+              'coordinatesFuzzed',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(sightingId) && (
+        isModeratorOrAdmin()
+        || (
+          canContributeFull()
+          && existing().contributorId == request.auth.uid
+          && existing().moderationStatus == 'pending_review'
+        )
+      );
+    }
+
+    // --- /users/{userId} (Private User Profile, PII & Settings) ---
+    match /users/{userId} {
+      allow list: if false;
+      allow get: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfileScalars(incoming(), userId)
+        && isValidUserProfileMaps(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfileScalars(incoming(), userId)
+        && isValidUserProfileUpdateMaps(incoming(), existing())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update user settings, units, ergonomics, bookmarks, profile, vessel, safety, or session state
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'email',
+            'operationMode',
+            'gpsSource',
+            'userRole',
+            'language',
+            'themeMode',
+            'preferredUnits',
+            'unitPreferences',
+            'fieldErgonomics',
+            'offlineRegionBookmarks',
+            'vesselName',
+            'callSignOrPlate',
+            'vhfChannel',
+            'conanpPermitId',
+            'homePort',
+            'defaultAnchorRadiusMeters',
+            'emergencyContactName',
+            'emergencyContactPhone',
+            'linkedSheetId',
+            'activeTripId',
+            'crewDefaults',
+            'visualOptions',
+            'alarmSettings',
+            'fuelSettings',
+            'lastMapView',
+            'lastSessionLabel',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- /users/{userId}/trips/{tripId} (Saved Trips / Waypoint Collections) ---
+      // Admin/Moderator/Contributor: up to 100 waypoints | Express (Limited): up to 10 waypoints | Viewer: read-only
+      match /trips/{tripId} {
+        allow list: if isOwner(userId) && isBoundedList(100) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(tripId) && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow create: if isOwner(userId)
+          && canWriteExpressOrAbove()
+          && isValidId(userId)
+          && isValidId(tripId)
+          && isValidUserTrip(incoming(), userId, tripId, isExpressLimited() ? 10 : 100)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if isOwner(userId)
+          && canWriteExpressOrAbove()
+          && isValidId(userId)
+          && isValidId(tripId)
+          && isValidUserTrip(incoming(), userId, tripId, isExpressLimited() ? 10 : 100)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId)
+          && (
+            // Action: Edit Trip metadata or waypoints
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'description',
+              'mode',
+              'plannedDate',
+              'waypoints',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && canWriteExpressOrAbove()
+          && isValidId(tripId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // --- /users/{userId}/transects/{transectId} ---
+      // Admin/Moderator/Contributor: full CRUD | Viewer & Express (Limited): read-only
+      match /transects/{transectId} {
+        allow list: if isOwner(userId) && isBoundedList(100) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(transectId) && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow create: if isOwner(userId)
+          && canContributeFull()
+          && isValidId(userId)
+          && isValidId(transectId)
+          && isValidUserTransect(incoming(), userId, transectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if isOwner(userId)
+          && canContributeFull()
+          && isValidId(userId)
+          && isValidId(transectId)
+          && isValidUserTransect(incoming(), userId, transectId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId)
+          && (
+            // Action: Edit Transect name, mode, or stations
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'mode',
+              'stations',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && canContributeFull()
+          && isValidId(transectId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // --- /users/{userId}/fieldNotes/{noteId} ---
+      // Admin/Moderator/Contributor/Express: create & delete | Viewer: read-only
+      match /fieldNotes/{noteId} {
+        allow list: if isOwner(userId) && isBoundedList(150) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(noteId) && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow create: if isOwner(userId)
+          && canWriteExpressOrAbove()
+          && isValidId(userId)
+          && isValidId(noteId)
+          && isValidUserFieldNote(incoming(), userId, noteId)
+          && incoming().createdAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId)
+          && canWriteExpressOrAbove()
+          && isValidId(noteId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // --- /users/{userId}/sightings/{sightingId} (Private Mark Sightings) ---
+      // Admin/Moderator/Contributor: full CRUD | Express (Limited): create/read only | Viewer: read-only
+      match /sightings/{sightingId} {
+        allow list: if isOwner(userId) && isBoundedList(200) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(sightingId) && (resource == null || existing().ownerId == request.auth.uid);
+
+        allow create: if isOwner(userId)
+          && canWriteExpressOrAbove()
+          && isValidId(userId)
+          && isValidId(sightingId)
+          && isValidUserSighting(incoming(), userId, sightingId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId);
+
+        allow update: if isOwner(userId)
+          && canContributeFull()
+          && isValidId(userId)
+          && isValidId(sightingId)
+          && isValidUserSighting(incoming(), userId, sightingId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userProfileExists(userId)
+          && (
+            // Action: Edit Sighting species, counts, coordinates, behavior, metadata, or sync status
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'timestamp',
+              'category',
+              'faunaType',
+              'identification',
+              'scientificName',
+              'count',
+              'action',
+              'habitat',
+              'lifeStageOrCondition',
+              'notes',
+              'lat',
+              'lon',
+              'gpsCoordinates',
+              'observerName',
+              'boatName',
+              'captainName',
+              'guideName',
+              'photoUrl',
+              'photoFileName',
+              'weatherSnapshot',
+              'operationMode',
+              'syncStatus',
+              'coordinateUncertaintyM',
+              'seaStateBeaufort',
+              'waterTempC',
+              'effortMinutes',
+              'samplingProtocol',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId)
+          && canContributeFull()
+          && isValidId(sightingId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

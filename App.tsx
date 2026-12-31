@@ -13,6 +13,8 @@ import {
   OperationMode,
   GpsSourceMode,
   UserRole,
+  AccessRole,
+  RoleAssignmentRecord,
   Language,
   ThemeMode,
   FuelSettings,
@@ -22,7 +24,40 @@ import {
   QuickSightingDraftCoord,
   MapPickTarget,
   PickedMapCoord,
+  UserTrip,
+  UserExtendedProfile,
+  UnitPreferences,
+  FieldErgonomics,
+  OfflineRegionBookmark,
+  LastMapView,
+  AuthUserSummary,
+  CloudSyncStatus,
+  SaveTripInput,
 } from './types';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, signInWithGoogleAccount, signOutAccount } from './services/firebase';
+import {
+  deleteCloudSighting,
+  deleteCloudTransect,
+  deleteCloudTrip,
+  loadUserCloudState,
+  sanitizeFirestoreId,
+  saveCloudFieldNote,
+  saveCloudSighting,
+  saveCloudTransect,
+  saveCloudTrip,
+  saveUserProfileSettings,
+  type CloudUserSettingsPayload,
+} from './services/userCloudStore';
+import {
+  deleteRoleAssignment,
+  isRootAdminEmail,
+  listRoleAssignments,
+  resolveEffectiveAccessRole,
+  upsertRoleAssignment,
+} from './services/roleService';
+import { getAllOfflineRegions } from './services/offlineMapStore';
+import { DEFAULT_UNIT_PREFERENCES } from './utils/unitFormat';
 import Dashboard from './components/Dashboard';
 import RoutePlanner from './components/RoutePlanner';
 import AlertsPanel from './components/AlertsPanel';
@@ -67,6 +102,11 @@ export const NavigationContext = createContext<NavigationContextType | null>(nul
 const PREFS_KEY = 'auranav_bcs_prefs_v1';
 const THEME_KEY = 'auranav_theme';
 const TRANSECTS_KEY = 'auranav_bcs_transects_v1';
+const TRIPS_KEY = 'auranav_saved_trips_v1';
+const USER_PROFILE_KEY = 'auranav_user_profile_v1';
+const ACTIVE_ROUTE_KEY = 'auranav_active_route_v1';
+const CREW_DEFAULTS_KEY = 'auranav_citizen_science_crew_defaults';
+const LAST_SHEET_ID_KEY = 'auranav_citizen_science_sheet_id';
 const ONBOARDING_KEY = 'auranav_onboarding_done';
 
 const haversineMeters = (lat1: number, lon1: number, lat2: number, lon2: number) => {
@@ -99,6 +139,176 @@ const DEFAULT_FUEL_SETTINGS: FuelSettings = {
   landCruiseKmh: 55,
   reservePercent: 25,
 };
+
+const DEFAULT_VISUAL_OPTIONS: VisualOptions = {
+  showMaps: true,
+  showGrid: true,
+  showTopography: false,
+  showDepthContours: true,
+  showSurface: true,
+  showWeatherOverlay: false,
+  showSightings: true,
+  showProtectedAreas: true,
+  showTrack: true,
+  showTransects: true,
+};
+
+function loadSavedUserProfile(): UserExtendedProfile {
+  let crew = { observerName: '', boatName: '', captainName: '', guideName: '' };
+  let linkedSheetId = '';
+  try {
+    const rawCrew = localStorage.getItem(CREW_DEFAULTS_KEY);
+    if (rawCrew) {
+      const parsed = JSON.parse(rawCrew);
+      crew = {
+        observerName: typeof parsed.observerName === 'string' ? parsed.observerName : '',
+        boatName: typeof parsed.boatName === 'string' ? parsed.boatName : '',
+        captainName: typeof parsed.captainName === 'string' ? parsed.captainName : '',
+        guideName: typeof parsed.guideName === 'string' ? parsed.guideName : '',
+      };
+    }
+    linkedSheetId = localStorage.getItem(LAST_SHEET_ID_KEY) || '';
+  } catch {
+    // ignore storage errors
+  }
+
+  const defaultErgonomics: FieldErgonomics = {
+    keepScreenAwake: false,
+    muteAlarmAudio: false,
+    trackIntervalSec: 10,
+  };
+
+  try {
+    const raw = localStorage.getItem(USER_PROFILE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const parsedUnits = parsed.unitPreferences ?? {};
+    const unitPreferences: UnitPreferences = {
+      speedUnit:
+        parsedUnits.speedUnit === 'kmh' || parsedUnits.speedUnit === 'mph'
+          ? parsedUnits.speedUnit
+          : parsed.preferredUnits === 'imperial'
+            ? 'mph'
+            : DEFAULT_UNIT_PREFERENCES.speedUnit,
+      distanceUnit:
+        parsedUnits.distanceUnit === 'km' || parsedUnits.distanceUnit === 'mi'
+          ? parsedUnits.distanceUnit
+          : parsed.preferredUnits === 'imperial'
+            ? 'mi'
+            : DEFAULT_UNIT_PREFERENCES.distanceUnit,
+      depthElevationUnit:
+        parsedUnits.depthElevationUnit === 'ft' || parsedUnits.depthElevationUnit === 'fm'
+          ? parsedUnits.depthElevationUnit
+          : parsed.preferredUnits === 'imperial'
+            ? 'ft'
+            : DEFAULT_UNIT_PREFERENCES.depthElevationUnit,
+      temperatureUnit:
+        parsedUnits.temperatureUnit === 'f'
+          ? 'f'
+          : parsed.preferredUnits === 'imperial'
+            ? 'f'
+            : DEFAULT_UNIT_PREFERENCES.temperatureUnit,
+      fuelUnit:
+        parsedUnits.fuelUnit === 'gal'
+          ? 'gal'
+          : parsed.preferredUnits === 'imperial'
+            ? 'gal'
+            : DEFAULT_UNIT_PREFERENCES.fuelUnit,
+      coordFormat:
+        parsedUnits.coordFormat === 'ddm' || parsedUnits.coordFormat === 'dms'
+          ? parsedUnits.coordFormat
+          : DEFAULT_UNIT_PREFERENCES.coordFormat,
+    };
+    const parsedErg = parsed.fieldErgonomics ?? {};
+    const fieldErgonomics: FieldErgonomics = {
+      keepScreenAwake: Boolean(parsedErg.keepScreenAwake),
+      muteAlarmAudio: Boolean(parsedErg.muteAlarmAudio),
+      trackIntervalSec:
+        typeof parsedErg.trackIntervalSec === 'number' && parsedErg.trackIntervalSec >= 5
+          ? Math.min(600, parsedErg.trackIntervalSec)
+          : 10,
+    };
+    const offlineRegionBookmarks: OfflineRegionBookmark[] = Array.isArray(
+      parsed.offlineRegionBookmarks
+    )
+      ? parsed.offlineRegionBookmarks
+      : [];
+
+    return {
+      preferredUnits: parsed.preferredUnits === 'imperial' ? 'imperial' : 'metric_nautical',
+      unitPreferences,
+      fieldErgonomics,
+      offlineRegionBookmarks,
+      vesselName: typeof parsed.vesselName === 'string' ? parsed.vesselName : crew.boatName,
+      callSignOrPlate: typeof parsed.callSignOrPlate === 'string' ? parsed.callSignOrPlate : '',
+      vhfChannel: typeof parsed.vhfChannel === 'string' ? parsed.vhfChannel : '16',
+      conanpPermitId: typeof parsed.conanpPermitId === 'string' ? parsed.conanpPermitId : '',
+      homePort: typeof parsed.homePort === 'string' ? parsed.homePort : 'La Paz, BCS',
+      defaultAnchorRadiusMeters:
+        typeof parsed.defaultAnchorRadiusMeters === 'number' ? parsed.defaultAnchorRadiusMeters : 50,
+      emergencyContactName:
+        typeof parsed.emergencyContactName === 'string' ? parsed.emergencyContactName : '',
+      emergencyContactPhone:
+        typeof parsed.emergencyContactPhone === 'string' ? parsed.emergencyContactPhone : '',
+      linkedSheetId:
+        typeof parsed.linkedSheetId === 'string' && parsed.linkedSheetId
+          ? parsed.linkedSheetId
+          : linkedSheetId,
+      lastSessionLabel:
+        typeof parsed.lastSessionLabel === 'string' ? parsed.lastSessionLabel : undefined,
+      crewDefaults: parsed.crewDefaults
+        ? {
+            observerName: parsed.crewDefaults.observerName || crew.observerName,
+            boatName: parsed.crewDefaults.boatName || crew.boatName,
+            captainName: parsed.crewDefaults.captainName || crew.captainName,
+            guideName: parsed.crewDefaults.guideName || crew.guideName,
+          }
+        : crew,
+    };
+  } catch {
+    return {
+      preferredUnits: 'metric_nautical',
+      unitPreferences: { ...DEFAULT_UNIT_PREFERENCES },
+      fieldErgonomics: defaultErgonomics,
+      offlineRegionBookmarks: [],
+      vesselName: crew.boatName,
+      callSignOrPlate: '',
+      vhfChannel: '16',
+      conanpPermitId: '',
+      homePort: 'La Paz, BCS',
+      defaultAnchorRadiusMeters: 50,
+      emergencyContactName: '',
+      emergencyContactPhone: '',
+      linkedSheetId,
+      crewDefaults: crew,
+    };
+  }
+}
+
+function loadSavedTrips(): UserTrip[] {
+  try {
+    const raw = localStorage.getItem(TRIPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as UserTrip[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadSavedActiveRoute(): Route | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_ROUTE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.id === 'string' && Array.isArray(parsed.waypoints)) {
+        return parsed as Route;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return BAJA_PRESET_ROUTES[0];
+}
 
 const App: React.FC = () => {
   const savedPrefs = useMemo(() => loadSavedPrefs(), []);
@@ -150,7 +360,39 @@ const App: React.FC = () => {
   }, [themeMode]);
 
   const [activeView, setActiveView] = useState<'dashboard' | 'route' | 'science' | 'safety'>('dashboard');
-  const [activeRoute, setActiveRoute] = useState<Route | null>(() => BAJA_PRESET_ROUTES[0]);
+  const [savedTrips, setSavedTrips] = useState<UserTrip[]>(() => loadSavedTrips());
+  const [activeTripId, setActiveTripId] = useState<string | null>(() =>
+    typeof savedPrefs.activeTripId === 'string' && savedPrefs.activeTripId
+      ? savedPrefs.activeTripId
+      : null
+  );
+  const [activeRoute, setActiveRoute] = useState<Route | null>(() => loadSavedActiveRoute());
+  const [userProfile, setUserProfile] = useState<UserExtendedProfile>(() => loadSavedUserProfile());
+  const [lastMapView, setLastMapView] = useState<LastMapView | null>(() =>
+    savedPrefs.lastMapView && typeof savedPrefs.lastMapView.lat === 'number'
+      ? (savedPrefs.lastMapView as LastMapView)
+      : null
+  );
+
+  // --- FIREBASE USER ACCOUNT, ACCESS ROLE (RBAC) & CLOUD SYNC STATE ---
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [accessRole, setAccessRole] = useState<AccessRole>('contributor');
+  const [roleAssignments, setRoleAssignments] = useState<RoleAssignmentRecord[]>([]);
+  const [isLoadingRoles, setIsLoadingRoles] = useState<boolean>(false);
+  const accessRoleRef = useRef<AccessRole>('contributor');
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>('signed_out');
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<number | null>(null);
+  const isHydratingCloudRef = useRef<boolean>(false);
+  const hydratedUidRef = useRef<string | null>(null);
+  const lastSyncedHashRef = useRef<string>('');
+  const tripSyncTimerRef = useRef<number | null>(null);
+
+  const isRootAdmin = useMemo(() => isRootAdminEmail(authUser?.email), [authUser?.email]);
+  useEffect(() => {
+    accessRoleRef.current = accessRole;
+  }, [accessRole]);
 
   // --- NAVIGATION TELEMETRY & LIVE WEATHER ---
   const { ownShip, aisTargets, weather, refreshWeather, isWeatherLoading, jumpSimulationTo } =
@@ -200,18 +442,10 @@ const App: React.FC = () => {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const [visualOptions, setVisualOptions] = useState<VisualOptions>({
-    showMaps: true,
-    showGrid: true,
-    showTopography: false,
-    showDepthContours: true,
-    showSurface: true,
-    showWeatherOverlay: false,
-    showSightings: true,
-    showProtectedAreas: true,
-    showTrack: true,
-    showTransects: true,
-  });
+  const [visualOptions, setVisualOptions] = useState<VisualOptions>(() => ({
+    ...DEFAULT_VISUAL_OPTIONS,
+    ...(savedPrefs.visualOptions ?? {}),
+  }));
 
   const [alarmSettings, setAlarmSettings] = useState<AlarmSettings>(() => ({
     cpaThresholdNm: savedPrefs.alarmSettings?.cpaThresholdNm ?? 1.0,
@@ -249,7 +483,7 @@ const App: React.FC = () => {
   // Track which CONANP zones have already triggered an entry alert this session
   const alertedZonesRef = useRef<Set<string>>(new Set());
 
-  // Persist user preferences
+  // Persist user preferences locally
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -262,12 +496,58 @@ const App: React.FC = () => {
           themeMode,
           alarmSettings,
           fuelSettings,
+          visualOptions,
+          activeTripId,
+          lastMapView,
         })
       );
     } catch {
       // ignore storage errors
     }
-  }, [operationMode, gpsSource, userRole, language, themeMode, alarmSettings, fuelSettings]);
+  }, [
+    operationMode,
+    gpsSource,
+    userRole,
+    language,
+    themeMode,
+    alarmSettings,
+    fuelSettings,
+    visualOptions,
+    activeTripId,
+    lastMapView,
+  ]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(userProfile));
+      localStorage.setItem(CREW_DEFAULTS_KEY, JSON.stringify(userProfile.crewDefaults));
+      if (userProfile.linkedSheetId) {
+        localStorage.setItem(LAST_SHEET_ID_KEY, userProfile.linkedSheetId);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [userProfile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRIPS_KEY, JSON.stringify(savedTrips));
+    } catch {
+      // ignore storage errors
+    }
+  }, [savedTrips]);
+
+  useEffect(() => {
+    try {
+      if (activeRoute) {
+        localStorage.setItem(ACTIVE_ROUTE_KEY, JSON.stringify(activeRoute));
+      } else {
+        localStorage.removeItem(ACTIVE_ROUTE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeRoute]);
 
   useEffect(() => {
     try {
@@ -276,6 +556,626 @@ const App: React.FC = () => {
       // ignore storage errors
     }
   }, [transects]);
+
+  // Build current cloud payload helper
+  const buildCurrentCloudPayload = useCallback(
+    (overrideUser?: AuthUserSummary | null): CloudUserSettingsPayload => {
+      const targetUser = overrideUser !== undefined ? overrideUser : authUser;
+      return {
+        displayName: targetUser?.displayName || '',
+        email: targetUser?.email || '',
+        operationMode,
+        gpsSource,
+        userRole,
+        language,
+        themeMode,
+        activeTripId: activeTripId || '',
+        userProfile,
+        visualOptions,
+        alarmSettings,
+        fuelSettings,
+        lastMapView,
+      };
+    },
+    [
+      authUser,
+      operationMode,
+      gpsSource,
+      userRole,
+      language,
+      themeMode,
+      activeTripId,
+      userProfile,
+      visualOptions,
+      alarmSettings,
+      fuelSettings,
+      lastMapView,
+    ]
+  );
+
+  const cloudPayloadRef = useRef<CloudUserSettingsPayload>(buildCurrentCloudPayload(null));
+  const savedTripsRef = useRef<UserTrip[]>(savedTrips);
+  const localSightingsRef = useRef<CitizenScienceObservation[]>(localSightings);
+  useEffect(() => {
+    cloudPayloadRef.current = buildCurrentCloudPayload();
+  }, [buildCurrentCloudPayload]);
+  useEffect(() => {
+    savedTripsRef.current = savedTrips;
+  }, [savedTrips]);
+  useEffect(() => {
+    localSightingsRef.current = localSightings;
+  }, [localSightings]);
+
+  // Screen Wake Lock when enabled in Field Ergonomics
+  useEffect(() => {
+    if (!userProfile.fieldErgonomics.keepScreenAwake) return;
+    const navAny = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (!navAny.wakeLock) return;
+    let sentinel: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+    const requestLock = async () => {
+      try {
+        const lock = await navAny.wakeLock!.request('screen');
+        if (cancelled) {
+          await lock.release();
+        } else {
+          sentinel = lock;
+        }
+      } catch {
+        // Wake Lock may be blocked when tab is hidden
+      }
+    };
+    void requestLock();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void requestLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVis);
+      if (sentinel) {
+        void sentinel.release().catch(() => undefined);
+      }
+    };
+  }, [userProfile.fieldErgonomics.keepScreenAwake]);
+
+  const setUnitPreferences = useCallback((updater: Partial<UnitPreferences>) => {
+    setUserProfile((prev) => {
+      const nextUnits: UnitPreferences = { ...prev.unitPreferences, ...updater };
+      const isImperial =
+        nextUnits.depthElevationUnit === 'ft' ||
+        nextUnits.speedUnit === 'mph' ||
+        nextUnits.temperatureUnit === 'f';
+      return {
+        ...prev,
+        preferredUnits: isImperial ? 'imperial' : 'metric_nautical',
+        unitPreferences: nextUnits,
+      };
+    });
+  }, []);
+
+  const setFieldErgonomics = useCallback((updater: Partial<FieldErgonomics>) => {
+    setUserProfile((prev) => ({
+      ...prev,
+      fieldErgonomics: { ...prev.fieldErgonomics, ...updater },
+    }));
+  }, []);
+
+  const syncOfflineRegionBookmarks = useCallback(async () => {
+    try {
+      const regions = await getAllOfflineRegions();
+      const bookmarks: OfflineRegionBookmark[] = regions.slice(0, 25).map((r) => ({
+        id: r.id,
+        name: r.name,
+        north: Number(r.bounds.north.toFixed(4)),
+        south: Number(r.bounds.south.toFixed(4)),
+        east: Number(r.bounds.east.toFixed(4)),
+        west: Number(r.bounds.west.toFixed(4)),
+        minZoom: r.minZoom,
+        maxZoom: r.maxZoom,
+      }));
+      setUserProfile((prev) => ({
+        ...prev,
+        offlineRegionBookmarks: bookmarks,
+      }));
+    } catch {
+      // ignore IndexedDB errors
+    }
+  }, []);
+
+  // Subscribe to Firebase Auth & hydrate per-user Firestore state on login
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setAuthReady(true);
+      if (!fbUser) {
+        setAuthUser(null);
+        setAccessRole('contributor');
+        accessRoleRef.current = 'contributor';
+        setRoleAssignments([]);
+        hydratedUidRef.current = null;
+        lastSyncedHashRef.current = '';
+        setCloudSyncStatus('signed_out');
+        setCloudSyncError(null);
+        return;
+      }
+
+      const summary: AuthUserSummary = {
+        uid: fbUser.uid,
+        displayName: fbUser.displayName,
+        email: fbUser.email,
+        photoURL: fbUser.photoURL,
+        emailVerified: fbUser.emailVerified,
+      };
+      setAuthUser(summary);
+
+      if (!fbUser.emailVerified) {
+        setCloudSyncStatus('error');
+        setCloudSyncError('Please use a verified Google account to sync cloud data.');
+        return;
+      }
+
+      if (!navigator.onLine) {
+        const offlineRole: AccessRole = isRootAdminEmail(fbUser.email) ? 'admin' : 'contributor';
+        setAccessRole(offlineRole);
+        accessRoleRef.current = offlineRole;
+        setCloudSyncStatus('offline');
+        return;
+      }
+
+      setCloudSyncStatus('loading');
+      setCloudSyncError(null);
+      try {
+        const resolvedRole = await resolveEffectiveAccessRole(fbUser.email);
+        setAccessRole(resolvedRole);
+        accessRoleRef.current = resolvedRole;
+
+        if (resolvedRole === 'admin') {
+          setIsLoadingRoles(true);
+          listRoleAssignments()
+            .then((rows) => setRoleAssignments(rows))
+            .catch(() => undefined)
+            .finally(() => setIsLoadingRoles(false));
+        } else {
+          setRoleAssignments([]);
+        }
+
+        const loaded = await loadUserCloudState(fbUser.uid);
+        const canWriteField = resolvedRole !== 'viewer';
+        const isExpress = resolvedRole === 'express_limited';
+
+        if (loaded.profileDocExists && loaded.settings) {
+          isHydratingCloudRef.current = true;
+          const s = loaded.settings;
+          if (s.operationMode) setOperationMode(s.operationMode);
+          if (s.gpsSource) setGpsSource(s.gpsSource);
+          if (s.userRole) setUserRole(s.userRole);
+          if (s.language) setLanguage(s.language);
+          if (s.themeMode) setThemeMode(s.themeMode);
+          if (s.visualOptions) {
+            setVisualOptions((prev) => ({ ...prev, ...s.visualOptions }));
+          }
+          if (s.alarmSettings) {
+            setAlarmSettings((prev) => ({ ...prev, ...s.alarmSettings }));
+          }
+          if (s.fuelSettings) {
+            setFuelSettings((prev) => ({ ...prev, ...s.fuelSettings }));
+          }
+          if (s.userProfile) {
+            setUserProfile((prev) => ({
+              ...prev,
+              ...s.userProfile,
+              unitPreferences: {
+                ...prev.unitPreferences,
+                ...(s.userProfile?.unitPreferences ?? {}),
+              },
+              fieldErgonomics: {
+                ...prev.fieldErgonomics,
+                ...(s.userProfile?.fieldErgonomics ?? {}),
+              },
+              offlineRegionBookmarks:
+                s.userProfile?.offlineRegionBookmarks ?? prev.offlineRegionBookmarks,
+              crewDefaults: {
+                ...prev.crewDefaults,
+                ...(s.userProfile?.crewDefaults ?? {}),
+              },
+            }));
+          }
+          if (s.lastMapView) {
+            setLastMapView(s.lastMapView);
+          }
+
+          // Merge cloud trips with any unsynced local trips
+          const cloudTripIds = new Set(loaded.trips.map((tr) => tr.id));
+          const localUnsyncedTrips = savedTripsRef.current.filter(
+            (tr) => !tr.synced && !cloudTripIds.has(tr.id)
+          );
+          const mergedTrips = [...loaded.trips, ...localUnsyncedTrips];
+          setSavedTrips(mergedTrips);
+
+          if (s.activeTripId) {
+            setActiveTripId(s.activeTripId);
+            const matchedTrip = mergedTrips.find((tr) => tr.id === s.activeTripId);
+            if (matchedTrip) {
+              setActiveRoute(matchedTrip);
+            }
+          }
+
+          // Push any unsynced local trips up to Firestore (skipped for read-only Viewer)
+          if (canWriteField && localUnsyncedTrips.length > 0) {
+            const payload = buildCurrentCloudPayload(summary);
+            await Promise.all(
+              localUnsyncedTrips.map((tr) =>
+                saveCloudTrip(
+                  fbUser.uid,
+                  isExpress ? { ...tr, waypoints: tr.waypoints.slice(0, 10) } : tr,
+                  payload
+                )
+              )
+            );
+            setSavedTrips((prev) => prev.map((tr) => ({ ...tr, synced: true })));
+          }
+
+          // Merge cloud Mark Sightings with local IndexedDB sightings (preserving local photo blob keys)
+          const existingLocalById = new Map<string, CitizenScienceObservation>(
+            localSightingsRef.current.map((o) => [o.id, o])
+          );
+          const cloudSightingIds = new Set(loaded.sightings.map((o) => o.id));
+          const mergedSightings: CitizenScienceObservation[] = loaded.sightings.map((cloudObs) => {
+            const localMatch = existingLocalById.get(cloudObs.id);
+            return localMatch?.localPhotoBlobKey
+              ? { ...cloudObs, localPhotoBlobKey: localMatch.localPhotoBlobKey }
+              : cloudObs;
+          });
+          const unsyncedLocalSightings = localSightingsRef.current.filter(
+            (o) => !o.cloudSynced && !cloudSightingIds.has(o.id)
+          );
+          if (canWriteField && unsyncedLocalSightings.length > 0) {
+            const payload = buildCurrentCloudPayload(summary);
+            const pushed = await Promise.all(
+              unsyncedLocalSightings.map((o) => saveCloudSighting(fbUser.uid, o, payload))
+            );
+            mergedSightings.push(...pushed);
+          }
+          if (mergedSightings.length > 0) {
+            mergedSightings.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+            await Promise.all(mergedSightings.map((o) => saveLocalObservation(o)));
+            setLocalSightings(mergedSightings);
+          }
+
+          if (loaded.transects.length > 0) {
+            setTransects((prev) => {
+              const map = new Map<string, SurveyTransect>();
+              loaded.transects.forEach((tr) => map.set(tr.id, tr));
+              prev.forEach((tr) => {
+                if (!map.has(tr.id)) map.set(tr.id, tr);
+              });
+              return Array.from(map.values());
+            });
+          }
+
+          if (loaded.fieldNotes.length > 0) {
+            setNavLog((prev) => {
+              const seen = new Set(prev.map((e) => e.timestamp));
+              const additions = loaded.fieldNotes.filter((n) => !seen.has(n.timestamp));
+              if (additions.length === 0) return prev;
+              return [...prev, ...additions].sort((a, b) => a.timestamp - b.timestamp);
+            });
+          }
+
+          hydratedUidRef.current = fbUser.uid;
+          setLastCloudSyncAt(s.updatedAtMs ?? Date.now());
+          setCloudSyncStatus('synced');
+          window.setTimeout(() => {
+            lastSyncedHashRef.current = JSON.stringify(cloudPayloadRef.current);
+            isHydratingCloudRef.current = false;
+          }, 300);
+        } else {
+          // First-time cloud initialization for this account: upload local settings (+ trips & sightings if role permits)
+          const initialPayload = buildCurrentCloudPayload(summary);
+          await saveUserProfileSettings(fbUser.uid, initialPayload);
+          if (canWriteField) {
+            const existingLocalTrips = savedTripsRef.current;
+            if (existingLocalTrips.length > 0) {
+              const synced = await Promise.all(
+                existingLocalTrips.map((tr) =>
+                  saveCloudTrip(
+                    fbUser.uid,
+                    isExpress ? { ...tr, waypoints: tr.waypoints.slice(0, 10) } : tr,
+                    initialPayload
+                  )
+                )
+              );
+              setSavedTrips(synced);
+            }
+            const existingLocalSightings = localSightingsRef.current;
+            if (existingLocalSightings.length > 0) {
+              const syncedSightingsList = await Promise.all(
+                existingLocalSightings.map((o) => saveCloudSighting(fbUser.uid, o, initialPayload))
+              );
+              await Promise.all(syncedSightingsList.map((o) => saveLocalObservation(o)));
+              setLocalSightings(syncedSightingsList);
+            }
+          }
+          hydratedUidRef.current = fbUser.uid;
+          lastSyncedHashRef.current = JSON.stringify(initialPayload);
+          setLastCloudSyncAt(Date.now());
+          setCloudSyncStatus('synced');
+        }
+      } catch (err) {
+        isHydratingCloudRef.current = false;
+        setCloudSyncStatus('error');
+        setCloudSyncError(
+          err instanceof Error ? err.message : 'Unable to load cloud profile. Working locally.'
+        );
+      }
+    });
+
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Debounced auto-save of user settings to Firestore (1.5s debounce, skips no-ops)
+  useEffect(() => {
+    if (!authUser || !authUser.emailVerified) return;
+    if (!isOnline) {
+      setCloudSyncStatus('offline');
+      return;
+    }
+    if (hydratedUidRef.current !== authUser.uid || isHydratingCloudRef.current) return;
+
+    const payload = buildCurrentCloudPayload();
+    const nextHash = JSON.stringify(payload);
+    if (nextHash === lastSyncedHashRef.current) return;
+
+    const timer = window.setTimeout(async () => {
+      try {
+        setCloudSyncStatus('saving');
+        await saveUserProfileSettings(authUser.uid, payload);
+        lastSyncedHashRef.current = nextHash;
+        setLastCloudSyncAt(Date.now());
+        setCloudSyncStatus('synced');
+        setCloudSyncError(null);
+      } catch (err) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(err instanceof Error ? err.message : 'Failed to sync settings.');
+      }
+    }, 1500);
+
+    return () => window.clearTimeout(timer);
+  }, [authUser, isOnline, buildCurrentCloudPayload]);
+
+  const signInUser = useCallback(async () => {
+    setCloudSyncError(null);
+    const res = await signInWithGoogleAccount();
+    if (res.status === 'error') {
+      setCloudSyncStatus('error');
+      setCloudSyncError(res.message);
+    }
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    await signOutAccount();
+    setAuthUser(null);
+    setAccessRole('contributor');
+    accessRoleRef.current = 'contributor';
+    setRoleAssignments([]);
+    hydratedUidRef.current = null;
+    lastSyncedHashRef.current = '';
+    setCloudSyncStatus('signed_out');
+    setCloudSyncError(null);
+  }, []);
+
+  const refreshRoleAssignments = useCallback(async () => {
+    if (!authUser || !authUser.emailVerified || accessRoleRef.current !== 'admin' || !isOnline) {
+      return;
+    }
+    setIsLoadingRoles(true);
+    try {
+      const rows = await listRoleAssignments();
+      setRoleAssignments(rows);
+    } finally {
+      setIsLoadingRoles(false);
+    }
+  }, [authUser, isOnline]);
+
+  const assignUserRole = useCallback(
+    async (email: string, role: AccessRole, label = '') => {
+      const saved = await upsertRoleAssignment(email, role, label);
+      setRoleAssignments((prev) => {
+        const filtered = prev.filter((r) => r.email !== saved.email);
+        return [...filtered, saved].sort((a, b) => a.email.localeCompare(b.email));
+      });
+    },
+    []
+  );
+
+  const revokeUserRole = useCallback(async (email: string) => {
+    const key = email.trim().toLowerCase();
+    await deleteRoleAssignment(key);
+    setRoleAssignments((prev) => prev.filter((r) => r.email !== key));
+  }, []);
+
+  const syncNowToCloud = useCallback(async () => {
+    if (!authUser || !authUser.emailVerified || !isOnline) return;
+    setCloudSyncStatus('saving');
+    setCloudSyncError(null);
+    try {
+      const payload = buildCurrentCloudPayload();
+      await saveUserProfileSettings(authUser.uid, payload);
+      const roleNow = accessRoleRef.current;
+      if (roleNow !== 'viewer') {
+        const isExpress = roleNow === 'express_limited';
+        const unsyncedTrips = savedTripsRef.current.filter((tr) => !tr.synced);
+        if (unsyncedTrips.length > 0) {
+          await Promise.all(
+            unsyncedTrips.map((tr) =>
+              saveCloudTrip(
+                authUser.uid,
+                isExpress ? { ...tr, waypoints: tr.waypoints.slice(0, 10) } : tr,
+                payload
+              )
+            )
+          );
+          setSavedTrips((prev) => prev.map((tr) => ({ ...tr, synced: true })));
+        }
+        const unsyncedSightings = localSightingsRef.current.filter((o) => !o.cloudSynced);
+        if (unsyncedSightings.length > 0 && !isExpress) {
+          const pushed = await Promise.all(
+            unsyncedSightings.map((o) => saveCloudSighting(authUser.uid, o, payload))
+          );
+          await Promise.all(pushed.map((o) => saveLocalObservation(o)));
+          const pushedMap = new Map(pushed.map((o) => [o.id, o]));
+          setLocalSightings((prev) => prev.map((o) => pushedMap.get(o.id) ?? o));
+        }
+      }
+      lastSyncedHashRef.current = JSON.stringify(payload);
+      setLastCloudSyncAt(Date.now());
+      setCloudSyncStatus('synced');
+    } catch (err) {
+      setCloudSyncStatus('error');
+      setCloudSyncError(err instanceof Error ? err.message : 'Sync failed.');
+    }
+  }, [authUser, isOnline, buildCurrentCloudPayload]);
+
+  // Export / Import full local JSON backup (air-gapped offline protection)
+  const exportLocalBackup = useCallback((): string => {
+    return JSON.stringify(
+      {
+        format: 'auranav-backup-v1',
+        exportedAt: new Date().toISOString(),
+        settings: {
+          operationMode,
+          gpsSource,
+          userRole,
+          language,
+          themeMode,
+          alarmSettings,
+          fuelSettings,
+          visualOptions,
+          lastMapView,
+        },
+        userProfile,
+        savedTrips,
+        transects,
+        sightings: localSightings,
+      },
+      null,
+      2
+    );
+  }, [
+    operationMode,
+    gpsSource,
+    userRole,
+    language,
+    themeMode,
+    alarmSettings,
+    fuelSettings,
+    visualOptions,
+    lastMapView,
+    userProfile,
+    savedTrips,
+    transects,
+    localSightings,
+  ]);
+
+  const importLocalBackup = useCallback(
+    async (jsonText: string): Promise<{ trips: number; sightings: number }> => {
+      const parsed = JSON.parse(jsonText);
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('Invalid AuraNav backup file.');
+      }
+      const s = parsed.settings ?? {};
+      if (s.operationMode === 'marine' || s.operationMode === 'land') setOperationMode(s.operationMode);
+      if (s.gpsSource === 'live' || s.gpsSource === 'simulation') setGpsSource(s.gpsSource);
+      if (s.userRole === 'captain' || s.userRole === 'crew' || s.userRole === 'observer') {
+        setUserRole(s.userRole);
+      }
+      if (s.language === 'en' || s.language === 'es') setLanguage(s.language);
+      if (s.themeMode === 'light' || s.themeMode === 'dark') setThemeMode(s.themeMode);
+      if (s.alarmSettings && typeof s.alarmSettings === 'object') {
+        setAlarmSettings((prev) => ({ ...prev, ...s.alarmSettings }));
+      }
+      if (s.fuelSettings && typeof s.fuelSettings === 'object') {
+        setFuelSettings((prev) => ({ ...prev, ...s.fuelSettings }));
+      }
+      if (s.visualOptions && typeof s.visualOptions === 'object') {
+        setVisualOptions((prev) => ({ ...prev, ...s.visualOptions }));
+      }
+      if (s.lastMapView && typeof s.lastMapView.lat === 'number') {
+        setLastMapView(s.lastMapView);
+      }
+      if (parsed.userProfile && typeof parsed.userProfile === 'object') {
+        setUserProfile((prev) => ({
+          ...prev,
+          ...parsed.userProfile,
+          unitPreferences: {
+            ...prev.unitPreferences,
+            ...(parsed.userProfile.unitPreferences ?? {}),
+          },
+          fieldErgonomics: {
+            ...prev.fieldErgonomics,
+            ...(parsed.userProfile.fieldErgonomics ?? {}),
+          },
+          crewDefaults: {
+            ...prev.crewDefaults,
+            ...(parsed.userProfile.crewDefaults ?? {}),
+          },
+        }));
+      }
+
+      let importedTripsCount = 0;
+      if (Array.isArray(parsed.savedTrips)) {
+        const incomingTrips = parsed.savedTrips as UserTrip[];
+        importedTripsCount = incomingTrips.length;
+        setSavedTrips((prev) => {
+          const map = new Map(prev.map((tr) => [tr.id, tr]));
+          incomingTrips.forEach((tr) => {
+            if (tr && typeof tr.id === 'string') {
+              map.set(tr.id, { ...tr, synced: false });
+            }
+          });
+          return Array.from(map.values());
+        });
+      }
+
+      if (Array.isArray(parsed.transects)) {
+        setTransects((prev) => {
+          const map = new Map(prev.map((tr) => [tr.id, tr]));
+          (parsed.transects as SurveyTransect[]).forEach((tr) => {
+            if (tr && typeof tr.id === 'string') map.set(tr.id, tr);
+          });
+          return Array.from(map.values());
+        });
+      }
+
+      let importedSightingsCount = 0;
+      if (Array.isArray(parsed.sightings)) {
+        const incomingSightings = parsed.sightings as CitizenScienceObservation[];
+        importedSightingsCount = incomingSightings.length;
+        const map = new Map<string, CitizenScienceObservation>(
+          localSightingsRef.current.map((o) => [o.id, o])
+        );
+        for (const o of incomingSightings) {
+          if (o && typeof o.id === 'string') {
+            const cleanObs: CitizenScienceObservation = { ...o, cloudSynced: false };
+            await saveLocalObservation(cleanObs);
+            map.set(cleanObs.id, cleanObs);
+          }
+        }
+        const merged = Array.from(map.values()).sort((a, b) =>
+          (b.timestamp || '').localeCompare(a.timestamp || '')
+        );
+        setLocalSightings(merged);
+      }
+
+      return { trips: importedTripsCount, sightings: importedSightingsCount };
+    },
+    []
+  );
 
   // Boot offline IndexedDB stores
   useEffect(() => {
@@ -314,29 +1214,210 @@ const App: React.FC = () => {
     [ownShip.lat, ownShip.lon]
   );
 
-  // --- CITIZEN SCIENCE LOCAL STORE HELPERS ---
-  const upsertLocalSighting = useCallback(async (obs: CitizenScienceObservation) => {
-    await saveLocalObservation(obs);
-    setLocalSightings((prev) => {
-      const idx = prev.findIndex((o) => o.id === obs.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = obs;
-        return next;
+  // --- CITIZEN SCIENCE LOCAL + CLOUD STORE HELPERS (CREATE / EDIT / DELETE) ---
+  const upsertLocalSighting = useCallback(
+    async (obs: CitizenScienceObservation) => {
+      const sanitizedId = sanitizeFirestoreId(obs.id || `sighting-${Date.now()}`, 'sighting');
+      let record: CitizenScienceObservation = {
+        ...obs,
+        id: sanitizedId,
+        updatedAtMs: Date.now(),
+        cloudSynced: false,
+      };
+      await saveLocalObservation(record);
+      setLocalSightings((prev) => {
+        const idx = prev.findIndex((o) => o.id === record.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = record;
+          return next;
+        }
+        return [record, ...prev];
+      });
+
+      const canCloudSyncSighting =
+        accessRoleRef.current !== 'viewer' &&
+        (accessRoleRef.current !== 'express_limited' || !obs.cloudSynced);
+
+      if (authUser && authUser.emailVerified && isOnline && canCloudSyncSighting) {
+        try {
+          setCloudSyncStatus('saving');
+          record = await saveCloudSighting(authUser.uid, record, cloudPayloadRef.current);
+          await saveLocalObservation(record);
+          setLocalSightings((prev) => prev.map((o) => (o.id === record.id ? record : o)));
+          setLastCloudSyncAt(Date.now());
+          setCloudSyncStatus('synced');
+          setCloudSyncError(null);
+        } catch (err) {
+          setCloudSyncStatus('error');
+          setCloudSyncError(
+            err instanceof Error ? err.message : 'Saved locally; cloud sighting sync pending.'
+          );
+        }
       }
-      return [obs, ...prev];
-    });
-  }, []);
+    },
+    [authUser, isOnline]
+  );
 
-  const removeLocalSighting = useCallback(async (id: string) => {
-    await deleteLocalObservation(id);
-    setLocalSightings((prev) => prev.filter((o) => o.id !== id));
-  }, []);
+  const removeLocalSighting = useCallback(
+    async (id: string) => {
+      await deleteLocalObservation(id);
+      setLocalSightings((prev) => prev.filter((o) => o.id !== id));
+      const canDeleteCloudSighting =
+        accessRoleRef.current !== 'viewer' && accessRoleRef.current !== 'express_limited';
+      if (authUser && authUser.emailVerified && isOnline && canDeleteCloudSighting) {
+        try {
+          await deleteCloudSighting(authUser.uid, id);
+        } catch (err) {
+          setCloudSyncError(
+            err instanceof Error ? err.message : 'Failed to delete cloud sighting.'
+          );
+        }
+      }
+    },
+    [authUser, isOnline]
+  );
 
-  // --- ROUTE HELPERS ---
+  // --- ROUTE & SAVED TRIPS HELPERS ---
+  const scheduleTripCloudSync = useCallback(
+    (trip: UserTrip) => {
+      if (!authUser || !authUser.emailVerified || !isOnline || accessRoleRef.current === 'viewer') return;
+      if (tripSyncTimerRef.current) {
+        window.clearTimeout(tripSyncTimerRef.current);
+      }
+      tripSyncTimerRef.current = window.setTimeout(async () => {
+        try {
+          setCloudSyncStatus('saving');
+          const tripToSync =
+            accessRoleRef.current === 'express_limited'
+              ? { ...trip, waypoints: trip.waypoints.slice(0, 10) }
+              : trip;
+          await saveCloudTrip(authUser.uid, tripToSync, cloudPayloadRef.current);
+          setSavedTrips((prev) =>
+            prev.map((tr) => (tr.id === trip.id ? { ...tr, synced: true } : tr))
+          );
+          setLastCloudSyncAt(Date.now());
+          setCloudSyncStatus('synced');
+        } catch (err) {
+          setCloudSyncStatus('error');
+          setCloudSyncError(err instanceof Error ? err.message : 'Failed to sync Trip.');
+        }
+      }, 1500);
+    },
+    [authUser, isOnline]
+  );
+
   const updateRoute = (route: Route) => {
     setActiveRoute(route);
+    if (activeTripId && route.id === activeTripId) {
+      const existingTrip = savedTripsRef.current.find((tr) => tr.id === activeTripId);
+      if (existingTrip) {
+        const updatedTrip: UserTrip = {
+          ...existingTrip,
+          name: route.name,
+          description: route.description,
+          mode: route.mode ?? existingTrip.mode ?? operationMode,
+          waypoints: route.waypoints,
+          updatedAtMs: Date.now(),
+          synced: false,
+        };
+        setSavedTrips((prev) => prev.map((tr) => (tr.id === activeTripId ? updatedTrip : tr)));
+        scheduleTripCloudSync(updatedTrip);
+      }
+    } else if (activeTripId && route.id !== activeTripId) {
+      setActiveTripId(null);
+    }
   };
+
+  const saveRouteAsTrip = useCallback(
+    async (input: SaveTripInput): Promise<UserTrip> => {
+      const waypointsSource = input.waypoints ?? activeRoute?.waypoints ?? [];
+      const tripId = sanitizeFirestoreId(input.id || `trip-${Date.now()}`, 'trip');
+      const now = Date.now();
+      const existingTrip = savedTripsRef.current.find((tr) => tr.id === tripId);
+
+      let tripRecord: UserTrip = {
+        id: tripId,
+        name: input.name.trim() || 'Untitled Trip',
+        description: input.description?.trim() || '',
+        plannedDate: input.plannedDate?.trim() || '',
+        mode: input.mode ?? activeRoute?.mode ?? operationMode,
+        waypoints: waypointsSource.map((w) => ({ ...w })),
+        createdAtMs: existingTrip?.createdAtMs ?? now,
+        updatedAtMs: now,
+        synced: false,
+      };
+
+      setSavedTrips((prev) => {
+        const exists = prev.some((tr) => tr.id === tripRecord.id);
+        return exists
+          ? prev.map((tr) => (tr.id === tripRecord.id ? tripRecord : tr))
+          : [tripRecord, ...prev];
+      });
+      setActiveTripId(tripRecord.id);
+      setActiveRoute(tripRecord);
+
+      if (authUser && authUser.emailVerified && isOnline && accessRoleRef.current !== 'viewer') {
+        setCloudSyncStatus('saving');
+        try {
+          const tripToSave =
+            accessRoleRef.current === 'express_limited'
+              ? { ...tripRecord, waypoints: tripRecord.waypoints.slice(0, 10) }
+              : tripRecord;
+          tripRecord = await saveCloudTrip(authUser.uid, tripToSave, cloudPayloadRef.current);
+          setSavedTrips((prev) =>
+            prev.map((tr) => (tr.id === tripRecord.id ? tripRecord : tr))
+          );
+          setLastCloudSyncAt(Date.now());
+          setCloudSyncStatus('synced');
+          setCloudSyncError(null);
+        } catch (err) {
+          setCloudSyncStatus('error');
+          setCloudSyncError(err instanceof Error ? err.message : 'Failed to save Trip to cloud.');
+        }
+      }
+
+      return tripRecord;
+    },
+    [activeRoute, operationMode, authUser, isOnline]
+  );
+
+  const loadTrip = useCallback(
+    (tripId: string) => {
+      const target = savedTripsRef.current.find((tr) => tr.id === tripId);
+      if (!target) return;
+      const cloned: UserTrip = {
+        ...target,
+        waypoints: target.waypoints.map((w) => ({ ...w })),
+      };
+      if (cloned.mode && cloned.mode !== operationMode) {
+        setOperationMode(cloned.mode);
+      }
+      setActiveTripId(cloned.id);
+      setActiveRoute(cloned);
+      if (gpsSource === 'simulation' && cloned.waypoints.length > 0) {
+        jumpSimulationTo(cloned.waypoints[0].lat, cloned.waypoints[0].lon);
+      }
+    },
+    [operationMode, gpsSource, jumpSimulationTo]
+  );
+
+  const deleteTrip = useCallback(
+    async (tripId: string) => {
+      setSavedTrips((prev) => prev.filter((tr) => tr.id !== tripId));
+      if (activeTripId === tripId) {
+        setActiveTripId(null);
+      }
+      if (authUser && authUser.emailVerified && isOnline && accessRoleRef.current !== 'viewer') {
+        try {
+          await deleteCloudTrip(authUser.uid, tripId);
+        } catch (err) {
+          setCloudSyncError(err instanceof Error ? err.message : 'Failed to delete cloud Trip.');
+        }
+      }
+    },
+    [activeTripId, authUser, isOnline]
+  );
 
   const addWaypointAtCoord = (lat: number, lon: number, name?: string, notes?: string) => {
     const cleanName = name?.trim();
@@ -420,7 +1501,8 @@ const App: React.FC = () => {
       : 999;
     const elapsedMs = lastPt ? now - lastPt.timestamp : 99999;
 
-    if (movedMeters >= 15 || elapsedMs >= 10000) {
+    const intervalMs = Math.max(5000, (userProfile.fieldErgonomics.trackIntervalSec || 10) * 1000);
+    if (movedMeters >= 15 || elapsedMs >= intervalMs) {
       setActiveTrack((prev) => {
         if (!prev) return null;
         return {
@@ -438,15 +1520,25 @@ const App: React.FC = () => {
         };
       });
     }
-  }, [ownShip.lat, ownShip.lon, activeTrack]);
+  }, [ownShip.lat, ownShip.lon, activeTrack, userProfile.fieldErgonomics.trackIntervalSec]);
 
   // --- TRANSECTS ---
   const addTransect = (transect: SurveyTransect) => {
     setTransects((prev) => [transect, ...prev]);
+    const canWriteTransect =
+      accessRoleRef.current !== 'viewer' && accessRoleRef.current !== 'express_limited';
+    if (authUser && authUser.emailVerified && isOnline && canWriteTransect) {
+      void saveCloudTransect(authUser.uid, transect, cloudPayloadRef.current).catch(() => undefined);
+    }
   };
 
   const removeTransect = (id: string) => {
     setTransects((prev) => prev.filter((tr) => tr.id !== id));
+    const canWriteTransect =
+      accessRoleRef.current !== 'viewer' && accessRoleRef.current !== 'express_limited';
+    if (authUser && authUser.emailVerified && isOnline && canWriteTransect) {
+      void deleteCloudTransect(authUser.uid, id).catch(() => undefined);
+    }
   };
 
   // --- AI NAV ADVICE (on-demand) ---
@@ -516,6 +1608,9 @@ const App: React.FC = () => {
     };
     setNavLog((prev) => [...prev, entry]);
     void saveNavLogEntry(entry);
+    if (authUser && authUser.emailVerified && isOnline && accessRoleRef.current !== 'viewer') {
+      void saveCloudFieldNote(authUser.uid, entry, cloudPayloadRef.current).catch(() => undefined);
+    }
   };
 
   const clearNavLog = () => {
@@ -772,7 +1867,9 @@ const App: React.FC = () => {
       setAnchorStatus({ ...anchorStatus, active: false });
       addManualLogNote('Anchor Watch disengaged');
     } else {
-      setAnchorRadiusInput(String(anchorStatus.radius || 50));
+      setAnchorRadiusInput(
+        String(anchorStatus.radius || userProfile.defaultAnchorRadiusMeters || 50)
+      );
       setAnchorModalOpen(true);
     }
   };
@@ -818,6 +1915,37 @@ const App: React.FC = () => {
     setThemeMode,
     toggleThemeMode,
     isOnline,
+    authUser,
+    authReady,
+    accessRole,
+    isRootAdmin,
+    roleAssignments,
+    isLoadingRoles,
+    refreshRoleAssignments,
+    assignUserRole,
+    revokeUserRole,
+    cloudSyncStatus,
+    cloudSyncError,
+    lastCloudSyncAt,
+    signInUser,
+    signOutUser,
+    syncNowToCloud,
+    userProfile,
+    setUserProfile,
+    unitPreferences: userProfile.unitPreferences,
+    setUnitPreferences,
+    fieldErgonomics: userProfile.fieldErgonomics,
+    setFieldErgonomics,
+    syncOfflineRegionBookmarks,
+    exportLocalBackup,
+    importLocalBackup,
+    lastMapView,
+    setLastMapView,
+    savedTrips,
+    activeTripId,
+    saveRouteAsTrip,
+    loadTrip,
+    deleteTrip,
     ownShip,
     aisTargets,
     activeRoute,
@@ -1016,6 +2144,55 @@ const App: React.FC = () => {
               title="Switch English / Español"
             >
               {language.toUpperCase()}
+            </button>
+
+            {/* Account / Cloud Sync Button */}
+            <button
+              type="button"
+              onClick={() => {
+                if (authUser) {
+                  toggleOverlayPanel('settings');
+                } else {
+                  void signInUser();
+                }
+              }}
+              title={
+                authUser
+                  ? `${authUser.displayName || authUser.email || 'Account'} — ${
+                      cloudSyncStatus === 'synced'
+                        ? language === 'es'
+                          ? 'Datos sincronizados'
+                          : 'Cloud synced'
+                        : language === 'es'
+                          ? 'Abrir perfil y sincronización'
+                          : 'Open profile & sync'
+                    }`
+                  : language === 'es'
+                    ? 'Iniciar sesión con Google para guardar Viajes y ajustes'
+                    : 'Sign in with Google to save Trips & settings'
+              }
+              className={`px-2 sm:px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                authUser
+                  ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 border-emerald-300 dark:border-emerald-500/50 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-cyan-600 hover:bg-cyan-500 border-cyan-500 text-white'
+              }`}
+            >
+              <i
+                className={`fas ${
+                  authUser
+                    ? cloudSyncStatus === 'saving' || cloudSyncStatus === 'loading'
+                      ? 'fa-spinner fa-spin text-emerald-600 dark:text-emerald-400'
+                      : 'fa-user-check text-emerald-600 dark:text-emerald-400'
+                    : 'fa-user-circle'
+                }`}
+              ></i>
+              <span className="hidden sm:inline max-w-[95px] truncate">
+                {authUser
+                  ? authUser.displayName?.split(' ')[0] || authUser.email?.split('@')[0] || 'Account'
+                  : language === 'es'
+                    ? 'Entrar'
+                    : 'Sign In'}
+              </span>
             </button>
 
             {/* Quick Start Help Guide "?" Trigger */}

@@ -4,6 +4,12 @@ import { NavigationContext } from '../App';
 import { Route, SurveyTransect, Waypoint } from '../types';
 import { BAJA_PRESET_ROUTES } from '../data/bajaSurData';
 import { exportRouteGPX, exportTrackGPX } from '../services/exportService';
+import {
+  formatCoordinates,
+  formatDistanceFromKm,
+  formatDistanceFromNm,
+  formatFuelVolume,
+} from '../utils/unitFormat';
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -35,7 +41,16 @@ const RoutePlanner: React.FC = () => {
   const navData = useContext(NavigationContext);
   const [advice, setAdvice] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'route' | 'presets' | 'transects' | 'tracks'>('route');
+  const [activeTab, setActiveTab] = useState<'route' | 'trips' | 'presets' | 'transects' | 'tracks'>('route');
+
+  // Save-as-Trip inline form state
+  const [isSaveTripOpen, setIsSaveTripOpen] = useState<boolean>(false);
+  const [tripNameInput, setTripNameInput] = useState<string>('');
+  const [tripDescInput, setTripDescInput] = useState<string>('');
+  const [tripDateInput, setTripDateInput] = useState<string>('');
+  const [isSavingTrip, setIsSavingTrip] = useState<boolean>(false);
+  const [tripStatusMsg, setTripStatusMsg] = useState<string | null>(null);
+  const [confirmDeleteTripId, setConfirmDeleteTripId] = useState<string | null>(null);
 
   // Transect generator controls
   const [transectName, setTransectName] = useState<string>('Coastal Transect A');
@@ -50,6 +65,13 @@ const RoutePlanner: React.FC = () => {
     operationMode,
     setOperationMode,
     language,
+    authUser,
+    signInUser,
+    savedTrips,
+    activeTripId,
+    saveRouteAsTrip,
+    loadTrip,
+    deleteTrip,
     activeRoute,
     setActiveRoute,
     updateRoute,
@@ -66,10 +88,17 @@ const RoutePlanner: React.FC = () => {
     addTransect,
     removeTransect,
     gpsSource,
+    startMapPick,
+    setActiveView,
+    unitPreferences,
   } = navData;
 
   const isLand = operationMode === 'land';
   const isEs = language === 'es';
+  const currentSavedTrip = useMemo(
+    () => (activeTripId ? savedTrips.find((tr) => tr.id === activeTripId) ?? null : null),
+    [activeTripId, savedTrips]
+  );
 
   const routeDistanceKm = useMemo(
     () => (activeRoute ? totalDistanceKm(activeRoute.waypoints) : 0),
@@ -88,11 +117,11 @@ const RoutePlanner: React.FC = () => {
       const litersNeeded = (routeDistanceKm / 100) * fuelSettings.landConsumptionLitersPer100Km;
       const maxUsableKm = (usableLiters / Math.max(1, fuelSettings.landConsumptionLitersPer100Km)) * 100;
       return {
-        distanceDisplay: `${routeDistanceKm.toFixed(1)} km`,
+        distanceDisplay: formatDistanceFromKm(routeDistanceKm, unitPreferences.distanceUnit, 1),
         estHours,
         litersNeeded,
         usableLiters,
-        maxRangeDisplay: `${maxUsableKm.toFixed(0)} km`,
+        maxRangeDisplay: formatDistanceFromKm(maxUsableKm, unitPreferences.distanceUnit, 0),
         exceedsUsable: litersNeeded > usableLiters,
       };
     } else {
@@ -101,15 +130,15 @@ const RoutePlanner: React.FC = () => {
       const maxUsableHours = usableLiters / Math.max(1, fuelSettings.marineBurnLitersPerHour);
       const maxUsableNm = maxUsableHours * fuelSettings.cruiseSpeedKnots;
       return {
-        distanceDisplay: `${routeDistanceNm.toFixed(1)} NM`,
+        distanceDisplay: formatDistanceFromNm(routeDistanceNm, unitPreferences.distanceUnit, 1),
         estHours,
         litersNeeded,
         usableLiters,
-        maxRangeDisplay: `${maxUsableNm.toFixed(1)} NM`,
+        maxRangeDisplay: formatDistanceFromNm(maxUsableNm, unitPreferences.distanceUnit, 1),
         exceedsUsable: litersNeeded > usableLiters,
       };
     }
-  }, [fuelSettings, isLand, routeDistanceKm, routeDistanceNm]);
+  }, [fuelSettings, isLand, routeDistanceKm, routeDistanceNm, unitPreferences.distanceUnit]);
 
   const handleGetAdvice = async () => {
     if (!activeRoute) return;
@@ -156,6 +185,42 @@ const RoutePlanner: React.FC = () => {
     const [item] = newWaypoints.splice(index, 1);
     newWaypoints.splice(direction === 'up' ? index - 1 : index + 1, 0, item);
     updateRoute({ ...activeRoute, waypoints: newWaypoints });
+  };
+
+  const handleOpenSaveTrip = () => {
+    setTripNameInput(currentSavedTrip?.name || activeRoute?.name || '');
+    setTripDescInput(currentSavedTrip?.description || activeRoute?.description || '');
+    setTripDateInput(currentSavedTrip?.plannedDate || '');
+    setTripStatusMsg(null);
+    setIsSaveTripOpen(true);
+  };
+
+  const handleConfirmSaveTrip = async (asNewCopy: boolean) => {
+    const cleanName = tripNameInput.trim();
+    if (!cleanName) return;
+    setIsSavingTrip(true);
+    try {
+      await saveRouteAsTrip({
+        id: !asNewCopy && currentSavedTrip ? currentSavedTrip.id : undefined,
+        name: cleanName,
+        description: tripDescInput.trim(),
+        plannedDate: tripDateInput.trim(),
+        mode: activeRoute?.mode ?? operationMode,
+        waypoints: activeRoute?.waypoints ?? [],
+      });
+      setIsSaveTripOpen(false);
+      setTripStatusMsg(
+        authUser
+          ? isEs
+            ? `Viaje "${cleanName}" guardado y sincronizado en tu cuenta.`
+            : `Trip "${cleanName}" saved & synced to your account.`
+          : isEs
+            ? `Viaje "${cleanName}" guardado localmente. Inicia sesión para sincronizarlo.`
+            : `Trip "${cleanName}" saved locally. Sign in with Google to sync across devices.`
+      );
+    } finally {
+      setIsSavingTrip(false);
+    }
   };
 
   const handleLoadPreset = (preset: Route) => {
@@ -252,6 +317,7 @@ const RoutePlanner: React.FC = () => {
           {(
             [
               ['route', isEs ? 'Ruta y Combustible' : 'Active Route & Fuel'],
+              ['trips', isEs ? `Mis Viajes (${savedTrips.length})` : `My Trips (${savedTrips.length})`],
               ['presets', isEs ? 'Rutas Baja Sur' : 'Baja Sur Presets'],
               ['transects', isEs ? 'Transectos' : 'Survey Transects'],
               ['tracks', isEs ? `Tracks (${savedTracks.length})` : `Tracks (${savedTracks.length})`],
@@ -279,17 +345,46 @@ const RoutePlanner: React.FC = () => {
           {/* Left: Waypoints List */}
           <div className="lg:col-span-6 flex flex-col min-h-0 bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-xl p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
-              <h3 className="text-sm font-bold text-cyan-700 dark:text-cyan-300 truncate">
-                {activeRoute ? activeRoute.name : isEs ? 'Sin ruta activa' : 'No Active Route'}
-              </h3>
-              <div className="flex items-center gap-1.5">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-cyan-700 dark:text-cyan-300 truncate">
+                  {activeRoute ? activeRoute.name : isEs ? 'Sin ruta activa' : 'No Active Route'}
+                </h3>
+                {currentSavedTrip && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                    <i className="fas fa-bookmark text-[10px]"></i>
+                    <span>
+                      {isEs ? 'Viaje guardado activo' : 'Active Saved Trip'}
+                      {currentSavedTrip.plannedDate ? ` · ${currentSavedTrip.plannedDate}` : ''}
+                    </span>
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleOpenSaveTrip}
+                  className="px-2.5 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white"
+                  title={isEs ? 'Guardar waypoints como un Viaje' : 'Save waypoints as a Trip'}
+                >
+                  <i className="fas fa-bookmark mr-1"></i>
+                  {isEs ? 'Guardar Viaje' : 'Save as Trip'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startMapPick('pin')}
+                  className="px-2.5 py-1.5 rounded bg-amber-50 hover:bg-amber-100 dark:bg-amber-600/20 dark:hover:bg-amber-600/35 border border-amber-300 dark:border-amber-500/40 text-xs font-semibold text-amber-900 dark:text-amber-200"
+                  title={isEs ? 'Marcar waypoint en el mapa' : 'Point on map to drop a waypoint'}
+                >
+                  <i className="fas fa-pen-nib mr-1 text-amber-600 dark:text-amber-400"></i>
+                  {isEs ? 'Mapa' : 'Map Pin'}
+                </button>
                 <button
                   type="button"
                   onClick={addWaypoint}
                   className="px-2.5 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold text-white"
                 >
                   <i className="fas fa-plus mr-1"></i>
-                  {isEs ? 'Agregar WP' : 'Add WP Here'}
+                  {isEs ? 'Agregar WP' : 'Add WP'}
                 </button>
                 {activeRoute && activeRoute.waypoints.length > 0 && (
                   <button
@@ -303,6 +398,91 @@ const RoutePlanner: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {tripStatusMsg && (
+              <div className="mb-3 px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200 text-xs flex items-center justify-between gap-2 shrink-0">
+                <span>
+                  <i className="fas fa-check-circle mr-1.5 text-emerald-600 dark:text-emerald-400"></i>
+                  {tripStatusMsg}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTripStatusMsg(null)}
+                  className="font-bold opacity-70 hover:opacity-100"
+                >
+                  &times;
+                </button>
+              </div>
+            )}
+
+            {isSaveTripOpen && (
+              <div className="mb-3 p-3 rounded-lg bg-white dark:bg-navy-900 border border-emerald-300 dark:border-emerald-500/50 space-y-2 text-xs shrink-0">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    <i className="fas fa-bookmark mr-1.5 text-emerald-600 dark:text-emerald-400"></i>
+                    {isEs ? 'Guardar Waypoints como Viaje' : 'Save Waypoints as Trip'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsSaveTripOpen(false)}
+                    className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white font-bold"
+                  >
+                    &times;
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={tripNameInput}
+                    onChange={(e) => setTripNameInput(e.target.value)}
+                    placeholder={isEs ? 'Nombre del Viaje (ej. Fin de semana Espíritu Santo)' : 'Trip Name (e.g. Espiritu Santo Weekend)'}
+                    maxLength={120}
+                    className="sm:col-span-2 bg-slate-50 dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                  />
+                  <input
+                    type="date"
+                    value={tripDateInput}
+                    onChange={(e) => setTripDateInput(e.target.value)}
+                    className="bg-slate-50 dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2 py-1.5 text-xs text-slate-900 dark:text-white"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={tripDescInput}
+                  onChange={(e) => setTripDescInput(e.target.value)}
+                  placeholder={isEs ? 'Notas del viaje / objetivo (opcional)' : 'Trip notes / itinerary (optional)'}
+                  maxLength={500}
+                  className="w-full bg-slate-50 dark:bg-navy-950 border border-slate-300 dark:border-navy-700 rounded-md px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                />
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  {currentSavedTrip && (
+                    <button
+                      type="button"
+                      disabled={isSavingTrip || !tripNameInput.trim()}
+                      onClick={() => void handleConfirmSaveTrip(true)}
+                      className="px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200 disabled:opacity-40"
+                    >
+                      {isEs ? 'Guardar como Copia Nueva' : 'Save as New Copy'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSavingTrip || !tripNameInput.trim()}
+                    onClick={() => void handleConfirmSaveTrip(false)}
+                    className="px-3.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-40"
+                  >
+                    <i className={`fas ${isSavingTrip ? 'fa-spinner fa-spin' : 'fa-check'} mr-1.5`}></i>
+                    {currentSavedTrip
+                      ? isEs
+                        ? 'Actualizar Viaje'
+                        : 'Update Trip'
+                      : isEs
+                        ? 'Guardar Viaje'
+                        : 'Save Trip'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="flex-grow overflow-y-auto space-y-2 pr-1">
               {activeRoute && activeRoute.waypoints.length > 0 ? (
@@ -318,7 +498,7 @@ const RoutePlanner: React.FC = () => {
                       <div className="min-w-0">
                         <p className="font-semibold text-xs text-slate-900 dark:text-white truncate">{wp.name}</p>
                         <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                          {wp.lat.toFixed(5)}, {wp.lon.toFixed(5)}
+                          {formatCoordinates(wp.lat, wp.lon, unitPreferences.coordFormat)}
                         </p>
                       </div>
                     </div>
@@ -381,7 +561,7 @@ const RoutePlanner: React.FC = () => {
                     {isEs ? 'Necesario' : 'Trip Fuel'}
                   </p>
                   <p className="text-base font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                    {fuelSummary.litersNeeded.toFixed(1)} L
+                    {formatFuelVolume(fuelSummary.litersNeeded, unitPreferences.fuelUnit, 1)}
                   </p>
                 </div>
                 <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
@@ -389,7 +569,7 @@ const RoutePlanner: React.FC = () => {
                     {isEs ? 'Útil (c/ reserva)' : 'Usable Fuel'}
                   </p>
                   <p className="text-base font-mono font-bold text-cyan-700 dark:text-cyan-300 tabular-nums">
-                    {fuelSummary.usableLiters.toFixed(1)} L
+                    {formatFuelVolume(fuelSummary.usableLiters, unitPreferences.fuelUnit, 1)}
                   </p>
                 </div>
                 <div className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
@@ -515,6 +695,237 @@ const RoutePlanner: React.FC = () => {
         </div>
       )}
 
+      {/* TAB: SAVED TRIPS (PER-USER WAYPOINT COLLECTIONS) */}
+      {activeTab === 'trips' && (
+        <div className="flex-grow overflow-y-auto space-y-3">
+          {!authUser ? (
+            <div className="p-4 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-300 dark:border-cyan-500/40 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  <i className="fas fa-cloud-upload-alt mr-1.5 text-cyan-600 dark:text-cyan-400"></i>
+                  {isEs
+                    ? 'Sincroniza tus Viajes en todos tus dispositivos'
+                    : 'Sync Your Saved Trips Across Devices'}
+                </p>
+                <p className="text-xs text-slate-700 dark:text-slate-300">
+                  {isEs
+                    ? 'Inicia sesión con Google para guardar tus Viajes, waypoints y configuración de AuraNav en la nube y recargarlos automáticamente al volver.'
+                    : 'Sign in with Google to save your Trips, waypoints, and AuraNav settings to your account and reload them automatically whenever you return.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void signInUser()}
+                className="px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold shrink-0"
+              >
+                <i className="fab fa-google mr-1.5"></i>
+                {isEs ? 'Iniciar sesión con Google' : 'Sign in with Google'}
+              </button>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <i className="fas fa-user-check text-emerald-600 dark:text-emerald-400"></i>
+                  <span>
+                    {isEs ? 'Viajes guardados de ' : 'Saved Trips for '}
+                    {authUser.displayName || authUser.email}
+                  </span>
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {isEs
+                    ? 'Tus viajes y waypoints se recargan automáticamente al iniciar sesión.'
+                    : 'Your Trips and waypoints reload automatically whenever you sign in.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('route');
+                  handleOpenSaveTrip();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+              >
+                <i className="fas fa-bookmark mr-1.5"></i>
+                {isEs ? 'Guardar Ruta Actual como Viaje' : 'Save Current Route as Trip'}
+              </button>
+            </div>
+          )}
+
+          {savedTrips.length === 0 ? (
+            <div className="p-8 text-center border border-dashed border-slate-300 dark:border-navy-800 rounded-xl space-y-2">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                {isEs ? 'Aún no tienes Viajes guardados' : 'No saved Trips yet'}
+              </p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                {isEs
+                  ? 'Marca waypoints en el mapa con la herramienta Marcar Punto o en Ruta Activa, luego presiona "Guardar Viaje" para conservarlos.'
+                  : 'Drop waypoints on the map with the Mark Point tool or build a route in Active Route, then click "Save as Trip" to store it under your account.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('route');
+                  handleOpenSaveTrip();
+                }}
+                className="mt-2 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold"
+              >
+                <i className="fas fa-bookmark mr-1.5"></i>
+                {isEs ? 'Guardar Ruta Actual como Viaje' : 'Save Active Route as Trip'}
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {savedTrips.map((trip) => {
+                const distKm = totalDistanceKm(trip.waypoints);
+                const isTripLand = trip.mode === 'land';
+                const isCurrent = activeTripId === trip.id;
+                return (
+                  <div
+                    key={trip.id}
+                    className={`rounded-xl p-4 flex flex-col justify-between gap-3 border ${
+                      isCurrent
+                        ? 'bg-cyan-50/60 dark:bg-navy-950 border-cyan-500 dark:border-cyan-400/70'
+                        : 'bg-slate-50 dark:bg-navy-950/70 border-slate-200 dark:border-navy-800'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[11px] font-semibold uppercase tracking-wider ${
+                            isTripLand
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-cyan-700 dark:text-cyan-300'
+                          }`}
+                        >
+                          <i
+                            className={`fas ${isTripLand ? 'fa-truck-pickup' : 'fa-ship'} mr-1.5`}
+                          ></i>
+                          {isTripLand
+                            ? isEs
+                              ? 'Viaje Terrestre'
+                              : 'Land Trip'
+                            : isEs
+                              ? 'Viaje Marino'
+                              : 'Marine Trip'}
+                        </span>
+                        <span className="font-mono text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1.5">
+                          <span>
+                            {formatDistanceFromKm(distKm, unitPreferences.distanceUnit, 1)} ·{' '}
+                            {trip.waypoints.length} WPs
+                          </span>
+                          {trip.synced && (
+                            <i
+                              className="fas fa-cloud text-emerald-600 dark:text-emerald-400 text-[10px]"
+                              title={isEs ? 'Sincronizado en la nube' : 'Synced to cloud'}
+                            ></i>
+                          )}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-1">
+                        {trip.name}
+                      </h3>
+                      {trip.plannedDate && (
+                        <p className="text-[11px] font-mono text-cyan-700 dark:text-cyan-300 mt-0.5">
+                          <i className="fas fa-calendar-alt mr-1"></i>
+                          {trip.plannedDate}
+                        </p>
+                      )}
+                      {trip.description && (
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                          {trip.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-navy-800">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {trip.waypoints.length > 0
+                          ? trip.waypoints.map((w) => w.name).join(' → ')
+                          : isEs
+                            ? 'Sin waypoints aún'
+                            : 'No waypoints yet'}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              loadTrip(trip.id);
+                              setActiveTab('route');
+                            }}
+                            className="px-3 py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white"
+                          >
+                            {isCurrent
+                              ? isEs
+                                ? 'Activo'
+                                : 'Active'
+                              : isEs
+                                ? 'Cargar Viaje'
+                                : 'Load Trip'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              loadTrip(trip.id);
+                              setActiveView('dashboard');
+                            }}
+                            className="px-2.5 py-1.5 rounded-md bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-slate-800 dark:text-slate-200"
+                            title={isEs ? 'Ver en mapa' : 'Open Trip on map'}
+                          >
+                            <i className="fas fa-map mr-1 text-cyan-600 dark:text-cyan-400"></i>
+                            {isEs ? 'Mapa' : 'Map'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => exportRouteGPX(trip)}
+                            className="px-2 py-1.5 rounded-md bg-white hover:bg-slate-100 dark:bg-navy-800 dark:hover:bg-navy-700 border border-slate-300 dark:border-navy-700 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                            title="Export GPX"
+                          >
+                            GPX
+                          </button>
+                        </div>
+
+                        {confirmDeleteTripId === trip.id ? (
+                          <div className="flex items-center gap-1 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void deleteTrip(trip.id);
+                                setConfirmDeleteTripId(null);
+                              }}
+                              className="px-2 py-1 rounded bg-red-600 text-white font-bold"
+                            >
+                              {isEs ? 'Borrar' : 'Delete'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteTripId(null)}
+                              className="px-2 py-1 rounded bg-slate-200 dark:bg-navy-800 text-slate-700 dark:text-slate-300"
+                            >
+                              {isEs ? 'No' : 'Cancel'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTripId(trip.id)}
+                            className="p-1.5 rounded text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            title={isEs ? 'Eliminar viaje' : 'Delete Trip'}
+                          >
+                            <i className="fas fa-trash text-xs"></i>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* TAB 2: BAJA CALIFORNIA SUR PRESET ROUTES */}
       {activeTab === 'presets' && (
         <div className="flex-grow overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -541,7 +952,7 @@ const RoutePlanner: React.FC = () => {
                       {isPresetLand ? 'Land Touring' : 'Marine Expedition'}
                     </span>
                     <span className="font-mono text-xs text-slate-600 dark:text-slate-400">
-                      {isPresetLand ? `${distKm.toFixed(1)} km` : `${(distKm / 1.852).toFixed(1)} NM`} ·{' '}
+                      {formatDistanceFromKm(distKm, unitPreferences.distanceUnit, 1)} ·{' '}
                       {preset.waypoints.length} WPs
                     </span>
                   </div>

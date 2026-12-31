@@ -16,6 +16,7 @@ import {
 } from '../data/bajaSurData';
 import { saveOfflinePhotoBlob } from '../services/offlineStore';
 import { identifySpeciesFromPhoto } from '../services/geminiService';
+import { formatCoordinates } from '../utils/unitFormat';
 
 interface QuickSightingModalProps {
   coord: QuickSightingDraftCoord;
@@ -55,6 +56,8 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
     upsertLocalSighting,
     startMapPick,
     openCitizenScienceAtCoord,
+    authUser,
+    unitPreferences,
   } = nav;
   const isEs = language === 'es';
 
@@ -184,7 +187,7 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
             </h3>
             <div className="flex flex-wrap items-center gap-2 mt-0.5">
               <p className="text-[10px] sm:text-[11px] font-mono text-cyan-700 dark:text-cyan-300 truncate">
-                WGS-84: {coord.lat.toFixed(5)}, {coord.lon.toFixed(5)}
+                WGS-84: {formatCoordinates(coord.lat, coord.lon, unitPreferences.coordFormat)}
               </p>
               <button
                 type="button"
@@ -373,16 +376,32 @@ const QuickSightingModal: React.FC<QuickSightingModalProps> = ({ coord, onClose 
           {errorMsg && <p className="text-xs text-red-700 dark:text-red-300">{errorMsg}</p>}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-navy-800">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                openCitizenScienceAtCoord(coord);
-              }}
-              className="text-[11px] sm:text-xs text-cyan-700 dark:text-cyan-300 hover:underline"
-            >
-              {isEs ? 'Registro completo →' : 'Full Science Log →'}
-            </button>
+            <div className="flex flex-col gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  openCitizenScienceAtCoord(coord);
+                }}
+                className="text-left text-[11px] sm:text-xs text-cyan-700 dark:text-cyan-300 hover:underline"
+              >
+                {isEs ? 'Registro completo →' : 'Full Science Log →'}
+              </button>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                <i
+                  className={`fas ${
+                    authUser ? 'fa-cloud text-emerald-600 dark:text-emerald-400' : 'fa-hdd'
+                  } mr-1`}
+                ></i>
+                {authUser
+                  ? isEs
+                    ? 'Se guarda y sincroniza en tu cuenta'
+                    : 'Saves locally & syncs to your account'
+                  : isEs
+                    ? 'Se guarda localmente en el dispositivo'
+                    : 'Saves locally on device'}
+              </span>
+            </div>
             <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"

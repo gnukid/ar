@@ -48,6 +48,11 @@ import {
   OBSERVATION_CATEGORIES,
   TAXON_GROUPS_BY_CATEGORY,
 } from '../data/bajaSurData';
+import {
+  DEFAULT_UNIT_PREFERENCES,
+  formatCoordinates,
+  formatTemperature,
+} from '../utils/unitFormat';
 
 const CREW_DEFAULTS_KEY = 'auranav_citizen_science_crew_defaults';
 const LAST_SHEET_ID_KEY = 'auranav_citizen_science_sheet_id';
@@ -145,6 +150,8 @@ const CitizenSciencePanel: React.FC = () => {
   const startMapPick = navData?.startMapPick;
   const citizenSciencePickedCoord = navData?.citizenSciencePickedCoord ?? null;
   const clearCitizenSciencePickedCoord = navData?.clearCitizenSciencePickedCoord;
+  const authUser = navData?.authUser ?? null;
+  const unitPreferences = navData?.unitPreferences ?? DEFAULT_UNIT_PREFERENCES;
 
   const isEs = language === 'es';
 
@@ -220,6 +227,15 @@ const CitizenSciencePanel: React.FC = () => {
   const [boatName, setBoatName] = useState<string>(crewDefaults.boatName);
   const [captainName, setCaptainName] = useState<string>(crewDefaults.captainName);
   const [guideName, setGuideName] = useState<string>(crewDefaults.guideName);
+
+  // Optional Academic / Government Standard Fields (Darwin Core / CONANP)
+  const [showAcademicFields, setShowAcademicFields] = useState<boolean>(false);
+  const [coordUncertaintyInput, setCoordUncertaintyInput] = useState<string>('');
+  const [seaStateInput, setSeaStateInput] = useState<string>('');
+  const [waterTempInput, setWaterTempInput] = useState<string>('');
+  const [effortMinutesInput, setEffortMinutesInput] = useState<string>('');
+  const [samplingProtocolInput, setSamplingProtocolInput] = useState<string>('');
+  const [editingCloudSynced, setEditingCloudSynced] = useState<boolean>(false);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
@@ -611,6 +627,7 @@ const CitizenSciencePanel: React.FC = () => {
   const resetObservationForm = () => {
     setEditingRowNumber(null);
     setEditingLocalId(null);
+    setEditingCloudSynced(false);
     setTimestamp(formatLocalDateTimeInput());
     setFaunaType(TAXON_GROUPS_BY_CATEGORY[category][0]);
     setCustomFaunaType('');
@@ -620,6 +637,11 @@ const CitizenSciencePanel: React.FC = () => {
     setAction(isFloraCategory ? FLORA_PHENOLOGY[0] : FAUNA_ACTIONS[0]);
     setCustomAction('');
     setNotes('');
+    setCoordUncertaintyInput('');
+    setSeaStateInput('');
+    setWaterTempInput('');
+    setEffortMinutesInput('');
+    setSamplingProtocolInput('');
     if (ownShip) {
       setLatInput(ownShip.lat.toFixed(6));
       setLonInput(ownShip.lon.toFixed(6));
@@ -632,9 +654,11 @@ const CitizenSciencePanel: React.FC = () => {
     if (obs.syncStatus === 'synced' && obs.rowNumber) {
       setEditingRowNumber(obs.rowNumber);
       setEditingLocalId(null);
+      setEditingCloudSynced(false);
     } else {
       setEditingRowNumber(null);
       setEditingLocalId(obs.id);
+      setEditingCloudSynced(Boolean(obs.cloudSynced));
     }
 
     const cat = obs.category || 'marine_fauna';
@@ -673,6 +697,23 @@ const CitizenSciencePanel: React.FC = () => {
     setBoatName(obs.boatName || boatName);
     setCaptainName(obs.captainName || captainName);
     setGuideName(obs.guideName || guideName);
+
+    const hasAcademic =
+      obs.coordinateUncertaintyM != null ||
+      obs.seaStateBeaufort != null ||
+      obs.waterTempC != null ||
+      obs.effortMinutes != null ||
+      Boolean(obs.samplingProtocol);
+    setCoordUncertaintyInput(
+      obs.coordinateUncertaintyM != null ? String(obs.coordinateUncertaintyM) : ''
+    );
+    setSeaStateInput(obs.seaStateBeaufort != null ? String(obs.seaStateBeaufort) : '');
+    setWaterTempInput(obs.waterTempC != null ? String(obs.waterTempC) : '');
+    setEffortMinutesInput(obs.effortMinutes != null ? String(obs.effortMinutes) : '');
+    setSamplingProtocolInput(obs.samplingProtocol || '');
+    if (hasAcademic) {
+      setShowAcademicFields(true);
+    }
 
     setPhotoFile(null);
     if (photoPreviewUrl) {
@@ -718,6 +759,13 @@ const CitizenSciencePanel: React.FC = () => {
       return null;
     }
 
+    const parseOptNum = (raw: string, min: number, max: number): number | undefined => {
+      if (!raw.trim()) return undefined;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return undefined;
+      return Math.max(min, Math.min(max, n));
+    };
+
     const id = editingLocalId || `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
     return {
@@ -748,11 +796,18 @@ const CitizenSciencePanel: React.FC = () => {
       weatherSnapshot: buildWeatherSnapshotString(),
       operationMode,
       syncStatus: 'pending_sync',
+      cloudSynced: editingCloudSynced || undefined,
+      updatedAtMs: Date.now(),
       localPhotoBlobKey: existingLocalPhotoKey,
+      coordinateUncertaintyM: parseOptNum(coordUncertaintyInput, 0, 100000),
+      seaStateBeaufort: seaStateInput.trim() || undefined,
+      waterTempC: parseOptNum(waterTempInput, -5, 50),
+      effortMinutes: parseOptNum(effortMinutesInput, 0, 10000),
+      samplingProtocol: samplingProtocolInput.trim() || undefined,
     };
   };
 
-  // --- SAVE TO OFFLINE INDEXEDDB QUEUE (NO CLOUD REQUIRED) ---
+  // --- SAVE TO OFFLINE INDEXEDDB + USER CLOUD ACCOUNT ---
   const handleSaveOfflineDraft = async () => {
     const draft = validateAndBuildDraft();
     if (!draft || !upsertLocalSighting) return;
@@ -772,13 +827,22 @@ const CitizenSciencePanel: React.FC = () => {
         syncStatus: 'pending_sync',
       };
 
+      const wasEditing = Boolean(editingLocalId);
       await upsertLocalSighting(finalObs);
       resetObservationForm();
       setStatusBanner({
         type: 'success',
-        message: isEs
-          ? 'Observación guardada en almacenamiento local sin conexión. Lista para exportar o sincronizar con Google Sheets.'
-          : 'Observation saved to offline field queue. Ready to export or sync to Google Sheets.',
+        message: authUser
+          ? isEs
+            ? wasEditing
+              ? 'Observación actualizada localmente y sincronizada en tu cuenta.'
+              : 'Observación guardada localmente y sincronizada en tu cuenta.'
+            : wasEditing
+              ? 'Observation updated locally and synced to your account.'
+              : 'Observation saved locally and synced to your account.'
+          : isEs
+            ? 'Observación guardada en almacenamiento local sin conexión. Lista para exportar o sincronizar.'
+            : 'Observation saved to offline field queue. Ready to export or sync.',
       });
     } catch (err) {
       setStatusBanner({
@@ -1130,8 +1194,9 @@ const CitizenSciencePanel: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return allSightings.filter((obs) => {
       if (filterCategory !== 'ALL' && obs.category !== filterCategory) return false;
-      if (filterSyncStatus === 'pending' && obs.syncStatus === 'synced') return false;
-      if (filterSyncStatus === 'synced' && obs.syncStatus !== 'synced') return false;
+      const isSyncedAny = obs.syncStatus === 'synced' || Boolean(obs.cloudSynced);
+      if (filterSyncStatus === 'pending' && isSyncedAny) return false;
+      if (filterSyncStatus === 'synced' && !isSyncedAny) return false;
       if (!q) return true;
       return [
         obs.faunaType,
@@ -1145,12 +1210,18 @@ const CitizenSciencePanel: React.FC = () => {
         obs.captainName,
         obs.guideName,
         obs.gpsCoordinates,
+        obs.samplingProtocol ?? '',
       ]
         .join(' ')
         .toLowerCase()
         .includes(q);
     });
   }, [allSightings, searchQuery, filterCategory, filterSyncStatus]);
+
+  const cloudSyncedLocalCount = useMemo(
+    () => localSightings.filter((o) => Boolean(o.cloudSynced)).length,
+    [localSightings]
+  );
 
   const canWriteToCloud = Boolean(isOnline && !needsAuth && token && activeSpreadsheet && activeSheetTab);
 
@@ -1450,9 +1521,13 @@ const CitizenSciencePanel: React.FC = () => {
               {editingRowNumber
                 ? `Editing Sheet Row ${editingRowNumber}`
                 : editingLocalId
-                  ? isEs
-                    ? 'Editando Borrador Local'
-                    : 'Editing Local Draft'
+                  ? editingCloudSynced
+                    ? isEs
+                      ? 'Editando Avistamiento (Cuenta)'
+                      : 'Editing Synced Sighting'
+                    : isEs
+                      ? 'Editando Borrador Local'
+                      : 'Editing Local Draft'
                   : isEs
                     ? 'Nueva Observación de Campo'
                     : 'Log Field Observation'}
@@ -1910,6 +1985,104 @@ const CitizenSciencePanel: React.FC = () => {
               </label>
             </div>
 
+            {/* Optional Academic & Government Standard Fields (Darwin Core / CONANP) */}
+            <div className="bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-navy-800 rounded-lg overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowAcademicFields((open) => !open)}
+                className="w-full px-3 py-2 flex items-center justify-between text-xs font-semibold text-cyan-800 dark:text-cyan-300 hover:bg-slate-100 dark:hover:bg-navy-900/80 transition-colors"
+              >
+                <span>
+                  <i className="fas fa-microscope mr-1.5"></i>
+                  {isEs
+                    ? 'Datos Científicos / Gobierno (Darwin Core · CONANP)'
+                    : 'Academic & Government Metadata (Darwin Core · CONANP)'}
+                </span>
+                <i className={`fas fa-chevron-${showAcademicFields ? 'up' : 'down'} text-[10px]`}></i>
+              </button>
+              {showAcademicFields && (
+                <div className="px-3 pb-3 pt-1 border-t border-slate-200 dark:border-navy-800 grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">
+                      {isEs ? 'Incertidumbre GPS (m)' : 'GPS Uncertainty (m)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      step={1}
+                      value={coordUncertaintyInput}
+                      onChange={(e) => setCoordUncertaintyInput(e.target.value)}
+                      placeholder="e.g. 15"
+                      className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">
+                      {isEs ? 'Estado del Mar (Beaufort 0-12)' : 'Sea State (Beaufort 0-12)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={12}
+                      step={1}
+                      value={seaStateInput}
+                      onChange={(e) => setSeaStateInput(e.target.value)}
+                      placeholder="0–12"
+                      className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">
+                      {isEs ? 'Temp. Agua Superficial (°C)' : 'Sea Surface Temp (°C)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={-5}
+                      max={50}
+                      step={0.1}
+                      value={waterTempInput}
+                      onChange={(e) => setWaterTempInput(e.target.value)}
+                      placeholder="e.g. 24.5"
+                      className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">
+                      {isEs ? 'Esfuerzo de Muestreo (min)' : 'Survey Effort (min)'}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      step={1}
+                      value={effortMinutesInput}
+                      onChange={(e) => setEffortMinutesInput(e.target.value)}
+                      placeholder="e.g. 30"
+                      className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 font-mono text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-[11px] text-slate-600 dark:text-slate-400 mb-0.5">
+                      {isEs ? 'Protocolo de Muestreo' : 'Sampling Protocol'}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={samplingProtocolInput}
+                      onChange={(e) => setSamplingProtocolInput(e.target.value)}
+                      placeholder={
+                        isEs
+                          ? 'ej. Transecto lineal 500m / Avistamiento incidental NOM-131'
+                          : 'e.g. Line transect / Opportunistic visual survey (NOM-131)'
+                      }
+                      className="w-full bg-white dark:bg-navy-900 border border-slate-300 dark:border-navy-700 rounded px-2 py-1 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Expedition Crew Details */}
             <div className="grid grid-cols-2 gap-2.5">
               <div>
@@ -2000,14 +2173,22 @@ const CitizenSciencePanel: React.FC = () => {
                       : 'flex-1 bg-cyan-600 hover:bg-cyan-500 text-white'
                   } py-2.5 px-4 rounded-lg text-xs sm:text-sm font-bold transition-colors disabled:opacity-50`}
                 >
-                  <i className="fas fa-save mr-1.5"></i>
+                  <i className={`fas ${authUser ? 'fa-cloud-upload-alt' : 'fa-save'} mr-1.5`}></i>
                   {editingLocalId
-                    ? isEs
-                      ? 'Guardar Borrador'
-                      : 'Update Local Draft'
-                    : isEs
-                      ? 'Guardar Sin Conexión'
-                      : 'Save Offline Draft'}
+                    ? authUser
+                      ? isEs
+                        ? 'Actualizar y Sincronizar'
+                        : 'Update & Sync Sighting'
+                      : isEs
+                        ? 'Guardar Borrador'
+                        : 'Update Local Draft'
+                    : authUser
+                      ? isEs
+                        ? 'Guardar en Cuenta'
+                        : 'Save & Sync to Account'
+                      : isEs
+                        ? 'Guardar Sin Conexión'
+                        : 'Save Offline Draft'}
                 </button>
               )}
             </div>
@@ -2023,8 +2204,10 @@ const CitizenSciencePanel: React.FC = () => {
                 <span className="font-mono text-xs text-cyan-700 dark:text-cyan-300">({filteredObservations.length})</span>
               </h2>
               <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                {pendingLocalSightings.length} {isEs ? 'locales/pendientes' : 'local/pending'} ·{' '}
-                {syncedSightings.length} {isEs ? 'sincronizadas en Sheets' : 'synced in Sheets'}
+                {cloudSyncedLocalCount} {isEs ? 'en tu cuenta' : 'in account cloud'} ·{' '}
+                {Math.max(0, pendingLocalSightings.length - cloudSyncedLocalCount)}{' '}
+                {isEs ? 'solo locales' : 'device-only'} · {syncedSightings.length}{' '}
+                {isEs ? 'en Sheets' : 'in Sheets'}
               </p>
             </div>
 
@@ -2153,10 +2336,16 @@ const CitizenSciencePanel: React.FC = () => {
                           className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded ${
                             obs.syncStatus === 'synced'
                               ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/50'
-                              : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/50'
+                              : obs.cloudSynced
+                                ? 'bg-cyan-50 dark:bg-cyan-950 text-cyan-800 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-700/50'
+                                : 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/50'
                           }`}
                         >
-                          {obs.syncStatus === 'synced' ? 'Synced' : 'Offline'}
+                          {obs.syncStatus === 'synced'
+                            ? 'Sheet'
+                            : obs.cloudSynced
+                              ? 'Cloud'
+                              : 'Local'}
                         </span>
                         <button
                           type="button"
@@ -2181,10 +2370,27 @@ const CitizenSciencePanel: React.FC = () => {
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 font-mono">
                       <span>{obs.timestamp}</span>
-                      {obs.gpsCoordinates && (
+                      {(obs.lat !== null && obs.lon !== null) || obs.gpsCoordinates ? (
                         <span>
                           <i className="fas fa-map-pin mr-1 text-cyan-600 dark:text-cyan-500"></i>
-                          {obs.gpsCoordinates}
+                          {obs.lat !== null && obs.lon !== null
+                            ? formatCoordinates(obs.lat, obs.lon, unitPreferences.coordFormat)
+                            : obs.gpsCoordinates}
+                        </span>
+                      ) : null}
+                      {obs.coordinateUncertaintyM != null && (
+                        <span>±{Math.round(obs.coordinateUncertaintyM)}m</span>
+                      )}
+                      {obs.seaStateBeaufort != null && <span>Bft {obs.seaStateBeaufort}</span>}
+                      {obs.waterTempC != null && (
+                        <span>
+                          SST {formatTemperature(obs.waterTempC, unitPreferences.temperatureUnit, 1)}
+                        </span>
+                      )}
+                      {obs.effortMinutes != null && <span>{obs.effortMinutes}m effort</span>}
+                      {obs.samplingProtocol && (
+                        <span className="font-sans text-cyan-700 dark:text-cyan-300">
+                          {obs.samplingProtocol}
                         </span>
                       )}
                       {obs.observerName && <span className="font-sans">By: {obs.observerName}</span>}

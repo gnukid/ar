@@ -1,0 +1,494 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Per-user AuraNav preferences, vessel/vehicle profile, emergency info, crew defaults, map/visual options, alarm/fuel settings, and session metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200,
+          "description": "User email from Firebase Auth (private PII, owner-only read)."
+        },
+        "operationMode": {
+          "type": "string",
+          "enum": ["marine", "land"],
+          "description": "Active navigation mode."
+        },
+        "gpsSource": {
+          "type": "string",
+          "enum": ["live", "simulation"],
+          "description": "Preferred GPS telemetry source."
+        },
+        "userRole": {
+          "type": "string",
+          "enum": ["captain", "crew", "observer"],
+          "description": "Expedition user role."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "es"],
+          "description": "UI language preference."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Light or Dark display theme."
+        },
+        "preferredUnits": {
+          "type": "string",
+          "enum": ["metric_nautical", "imperial"],
+          "description": "Display unit preference."
+        },
+        "vesselName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Primary vessel or vehicle name."
+        },
+        "callSignOrPlate": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "VHF call sign, MMSI, or vehicle plate."
+        },
+        "vhfChannel": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Primary VHF or radio channel."
+        },
+        "conanpPermitId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "CONANP or marine park permit identifier."
+        },
+        "homePort": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Home marina, bay, or launch point."
+        },
+        "defaultAnchorRadiusMeters": {
+          "type": "number",
+          "description": "Default anchor watch radius in meters (10-1000)."
+        },
+        "emergencyContactName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Emergency shore contact name (private PII)."
+        },
+        "emergencyContactPhone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Emergency shore contact phone or radio (private PII)."
+        },
+        "linkedSheetId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Linked Google Sheets ID for Citizen Science sync."
+        },
+        "activeTripId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "ID of the user's currently selected Trip or preset route."
+        },
+        "crewDefaults": {
+          "type": "object",
+          "description": "Saved observer, boat/vehicle, captain/driver, and guide names."
+        },
+        "visualOptions": {
+          "type": "object",
+          "description": "Map layer and chart visibility preferences."
+        },
+        "alarmSettings": {
+          "type": "object",
+          "description": "CPA, TCPA, shallow depth, and CONANP geofence alarm thresholds."
+        },
+        "fuelSettings": {
+          "type": "object",
+          "description": "Tank capacity, burn rate, cruise speed, and safety reserve settings."
+        },
+        "lastMapView": {
+          "type": "object",
+          "description": "Last saved map center coordinates and zoom level."
+        },
+        "lastSessionLabel": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Friendly device/browser session label for the most recent save."
+        },
+        "unitPreferences": {
+          "type": "object",
+          "description": "Granular unit preferences (speed, distance, depth/elevation, temperature, fuel, coordinate format)."
+        },
+        "fieldErgonomics": {
+          "type": "object",
+          "description": "Field ergonomics toggles (keepScreenAwake, muteAlarmAudio, trackIntervalSec)."
+        },
+        "offlineRegionBookmarks": {
+          "type": "array",
+          "description": "Up to 25 saved offline map region bounds/zoom bookmarks for quick re-caching across devices."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "operationMode", "gpsSource", "userRole", "language", "themeMode", "createdAt", "updatedAt"]
+    },
+    "UserTrip": {
+      "title": "UserTrip",
+      "description": "A named Trip (saved collection of ordered waypoints) owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Trip document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this Trip."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Human-readable Trip title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional Trip notes or itinerary summary."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["marine", "land"],
+          "description": "Marine or Land expedition mode for this Trip."
+        },
+        "plannedDate": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Optional planned Trip date (YYYY-MM-DD)."
+        },
+        "waypoints": {
+          "type": "array",
+          "description": "Ordered list of Trip waypoints (up to 100 waypoints)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when Trip was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when Trip was last updated."
+        }
+      },
+      "required": ["id", "ownerId", "name", "mode", "waypoints", "createdAt", "updatedAt"]
+    },
+    "UserTransect": {
+      "title": "UserTransect",
+      "description": "A saved scientific survey transect owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["marine", "land"]
+        },
+        "stations": {
+          "type": "array",
+          "description": "Up to 60 georeferenced sampling stations."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "name", "mode", "stations", "createdAt", "updatedAt"]
+    },
+    "UserFieldNote": {
+      "title": "UserFieldNote",
+      "description": "A manual georeferenced field note saved to a user's expedition logbook.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "sog": {
+          "type": "number"
+        },
+        "cog": {
+          "type": "number"
+        },
+        "depth": {
+          "type": "number"
+        },
+        "windSpeed": {
+          "type": "number"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["marine", "land"]
+        },
+        "clientTimestamp": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerId", "note", "lat", "lon", "mode", "clientTimestamp", "createdAt"]
+    },
+    "UserSighting": {
+      "title": "UserSighting",
+      "description": "A user-contributed Citizen Science Mark Sighting observation (editable and synced across devices).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["marine_fauna", "terrestrial_fauna", "coastal_flora", "terrestrial_flora"] },
+        "faunaType": { "type": "string", "maxLength": 120 },
+        "identification": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "scientificName": { "type": "string", "maxLength": 160 },
+        "count": { "type": "number" },
+        "action": { "type": "string", "maxLength": 120 },
+        "habitat": { "type": "string", "maxLength": 120 },
+        "lifeStageOrCondition": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "lat": { "type": "number" },
+        "lon": { "type": "number" },
+        "gpsCoordinates": { "type": "string", "maxLength": 80 },
+        "observerName": { "type": "string", "maxLength": 120 },
+        "boatName": { "type": "string", "maxLength": 120 },
+        "captainName": { "type": "string", "maxLength": 120 },
+        "guideName": { "type": "string", "maxLength": 120 },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://.+)$",
+          "description": "Optional HTTPS-only photo evidence URL."
+        },
+        "photoFileName": { "type": "string", "maxLength": 200 },
+        "weatherSnapshot": { "type": "string", "maxLength": 300 },
+        "operationMode": { "type": "string", "enum": ["marine", "land"] },
+        "syncStatus": { "type": "string", "enum": ["synced", "pending_sync", "local_only"] },
+        "coordinateUncertaintyM": { "type": "number" },
+        "seaStateBeaufort": { "type": "string", "maxLength": 64 },
+        "waterTempC": { "type": "number" },
+        "effortMinutes": { "type": "number" },
+        "samplingProtocol": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "timestamp", "category", "identification", "count", "createdAt", "updatedAt"]
+    },
+    "RoleAssignment": {
+      "title": "RoleAssignment",
+      "description": "Admin-assigned multi-role access control entry keyed by normalized lowercase email address.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 200,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "moderator", "contributor", "viewer", "express_limited"]
+        },
+        "label": { "type": "string", "maxLength": 120 },
+        "assignedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignedByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "assignedByUid", "assignedByEmail", "createdAt", "updatedAt"]
+    },
+    "PublicSighting": {
+      "title": "PublicSighting",
+      "description": "Moderated, PII-free public Citizen Science sighting observation (Darwin Core / CONANP ready).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contributorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "contributorAlias": { "type": "string", "maxLength": 80 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "enum": ["marine_fauna", "terrestrial_fauna", "coastal_flora", "terrestrial_flora"] },
+        "faunaType": { "type": "string", "maxLength": 120 },
+        "identification": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "scientificName": { "type": "string", "maxLength": 160 },
+        "count": { "type": "number" },
+        "action": { "type": "string", "maxLength": 120 },
+        "habitat": { "type": "string", "maxLength": 120 },
+        "lifeStageOrCondition": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "lat": { "type": "number" },
+        "lon": { "type": "number" },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https://.+)$"
+        },
+        "weatherSnapshot": { "type": "string", "maxLength": 300 },
+        "operationMode": { "type": "string", "enum": ["marine", "land"] },
+        "coordinateUncertaintyM": { "type": "number" },
+        "seaStateBeaufort": { "type": "string", "maxLength": 64 },
+        "waterTempC": { "type": "number" },
+        "effortMinutes": { "type": "number" },
+        "samplingProtocol": { "type": "string", "maxLength": 120 },
+        "license": { "type": "string", "enum": ["CC-BY-4.0", "CC0-1.0"] },
+        "coordinatesFuzzed": { "type": "boolean" },
+        "moderationStatus": { "type": "string", "enum": ["pending_review", "verified", "flagged", "archived"] },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "contributorId",
+        "contributorAlias",
+        "timestamp",
+        "category",
+        "identification",
+        "count",
+        "lat",
+        "lon",
+        "operationMode",
+        "license",
+        "coordinatesFuzzed",
+        "moderationStatus",
+        "verifiedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/roleAssignments/{emailKey}": {
+      "schema": { "$ref": "#/entities/RoleAssignment" },
+      "description": "Admin-managed role assignments (admin, moderator, contributor, viewer, express_limited) keyed by lowercase email. Root admins: ooto.outoftheoffice@gmail.com and ootoout@gmail.com."
+    },
+    "/publicSightings/{sightingId}": {
+      "schema": { "$ref": "#/entities/PublicSighting" },
+      "description": "Moderated, PII-free public Citizen Science sightings visible publicly only after moderator verification."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, granular unit preferences, ergonomics, offline region bookmarks, vessel/vehicle profile, emergency details, crew defaults, and all app settings."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/UserTrip" },
+      "description": "Saved Trips (named waypoint routes) belonging to a user."
+    },
+    "/users/{userId}/transects/{transectId}": {
+      "schema": { "$ref": "#/entities/UserTransect" },
+      "description": "Saved survey transects belonging to a user."
+    },
+    "/users/{userId}/fieldNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/UserFieldNote" },
+      "description": "Saved manual field notes and map-pin log entries belonging to a user."
+    },
+    "/users/{userId}/sightings/{sightingId}": {
+      "schema": { "$ref": "#/entities/UserSighting" },
+      "description": "Editable, cloud-synced Mark Sighting observations contributed by a user."
+    }
+  }
+}
