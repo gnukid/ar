@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://ootoout.com/ar/sitemap.xml
+Sitemap: https://ootoout.com/sitemap.xml

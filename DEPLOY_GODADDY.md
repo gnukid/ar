@@ -1,4 +1,4 @@
-# Deploying AuraNav Marine Pilot to GoDaddy — `https://ootoout.com/ar`
+# Deploying AuraNav Marine Pilot to GoDaddy — `https://ootoout.com/`
 
 This guide uses the **Build Locally → Upload Lightweight Bundle** workflow so you never need to install `firebase`, `vite`, `react`, or `typescript` on your VPS (cutting server `node_modules` from ~17,000 files down to ~1,300 files so you avoid cPanel file/inode limits).
 
@@ -71,7 +71,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
    - **Node.js version:** `20.x` or `22.x`
    - **Application mode:** `Production`
    - **Application root:** `auranav`
-   - **Application URL:** `ootoout.com/ar`
+   - **Application URL:** `ootoout.com` (root `/`)
    - **Application startup file:** `app.cjs`
 3. Click **Create**, then click **Run NPM Install** (only installs `express`, `dotenv`, and `@google/genai`).
 4. Click **Restart**.
@@ -88,7 +88,7 @@ pm2 startup
 
 Then verify your live backend at:
 ```text
-https://ootoout.com/ar/api/health
+https://ootoout.com/api/health
 ```
 Expected response: `{"status":"ok"}`
 
@@ -107,12 +107,12 @@ Expected response: `{"status":"ok"}`
 
 ---
 
-## 7. Google Search Console Setup (`https://ootoout.com/ar`)
+## 7. Google Search Console Setup (`https://ootoout.com/`)
 
-1. Open [Google Search Console](https://search.google.com/search-console) and verify **`ootoout.com`** as a **Domain property** (via DNS TXT record in GoDaddy DNS) or **`https://ootoout.com/ar`** as a **URL-prefix property**.
+1. Open [Google Search Console](https://search.google.com/search-console) with your verified **`ootoout.com`** Domain property.
 2. Submit your sitemap under **Indexing → Sitemaps**:
    ```text
-   https://ootoout.com/ar/sitemap.xml
+   https://ootoout.com/sitemap.xml
    ```
-3. Open **URL Inspection**, paste `https://ootoout.com/ar`, confirm **User-declared canonical** shows `https://ootoout.com/ar`, and click **Request Indexing**.
+3. Open **URL Inspection**, paste `https://ootoout.com/`, confirm **User-declared canonical** shows `https://ootoout.com/`, and click **Request Indexing**.
 4. Open **Indexing → Pages → Duplicate without user-selected canonical** and click **Validate Fix**.
