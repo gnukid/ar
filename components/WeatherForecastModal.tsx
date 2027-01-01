@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Language,
   OperationMode,
@@ -202,7 +203,7 @@ const TideCurveChart: React.FC<{
     <div className="w-full overflow-x-auto">
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full min-w-[420px] h-auto"
+        className="w-full min-w-[300px] sm:min-w-[420px] h-auto"
         role="img"
         aria-label={language === 'es' ? 'Curva de marea' : 'Tide height curve'}
       >
@@ -386,43 +387,44 @@ const WeatherForecastModal: React.FC<WeatherForecastModalProps> = ({
     minute: '2-digit',
   });
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed top-12 right-0 bottom-0 left-14 sm:left-16 z-50 bg-slate-900/50 dark:bg-navy-950/80 backdrop-blur-sm flex items-center justify-center p-1.5 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={isEs ? 'Pronóstico, Mareas y Sol/Luna' : 'Weather, Tides & Sun/Moon'}
     >
       <div
-        className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+        className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-700 rounded-xl shadow-2xl w-full max-w-4xl max-h-full flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <header className="px-4 py-3 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 flex items-center justify-between gap-3 shrink-0">
+        <header className="px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-50 dark:bg-navy-950 border-b border-slate-200 dark:border-navy-800 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <i className="fas fa-cloud-sun text-cyan-600 dark:text-cyan-400"></i>
+            <h2 className="text-xs sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5 sm:gap-2">
+              <i className="fas fa-cloud-sun text-cyan-600 dark:text-cyan-400 shrink-0"></i>
               <span className="truncate">
                 {isEs ? 'Clima, Mareas y Sol/Luna' : 'Weather, Tides & Sun/Moon'}
               </span>
             </h2>
-            <p className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate mt-0.5">
+            <p className="text-[10px] sm:text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate mt-0.5">
               {formatCoordinates(lat, lon, unitPreferences.coordFormat)}
               {weather.timezone ? ` · ${weather.timezone}` : ''} ·{' '}
               {isEs ? 'Actualizado' : 'Updated'} {updatedStr}
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={onRefresh}
               disabled={isWeatherLoading}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 text-xs font-semibold text-cyan-700 dark:text-cyan-300 disabled:opacity-50"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-navy-800 dark:hover:bg-navy-700 text-xs font-semibold text-cyan-700 dark:text-cyan-300 disabled:opacity-50"
               title={isEs ? 'Actualizar clima' : 'Refresh weather'}
+              aria-label={isEs ? 'Actualizar clima' : 'Refresh weather'}
             >
-              <i className={`fas fa-sync ${isWeatherLoading ? 'fa-spin' : ''} mr-1`}></i>
-              {isEs ? 'Actualizar' : 'Refresh'}
+              <i className={`fas fa-sync ${isWeatherLoading ? 'fa-spin' : ''} sm:mr-1`}></i>
+              <span className="hidden sm:inline">{isEs ? 'Actualizar' : 'Refresh'}</span>
             </button>
             <button
               type="button"
@@ -436,10 +438,10 @@ const WeatherForecastModal: React.FC<WeatherForecastModalProps> = ({
         </header>
 
         {/* Scrollable Body */}
-        <div className="p-4 overflow-y-auto space-y-4">
+        <div className="p-2.5 sm:p-4 flex-1 min-h-0 overflow-y-auto space-y-3 sm:space-y-4">
           {/* Current Telemetry Grid */}
-          <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg p-2.5">
+          <section className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
+            <div className="bg-slate-50 dark:bg-navy-950/70 border border-slate-200 dark:border-navy-800 rounded-lg p-2 sm:p-2.5 min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 <i className="fas fa-thermometer-half mr-1 text-cyan-600 dark:text-cyan-400"></i>
                 {isEs ? 'Temperatura' : 'Air Temp'}
@@ -585,7 +587,7 @@ const WeatherForecastModal: React.FC<WeatherForecastModalProps> = ({
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-4 gap-2 text-xs font-mono tabular-nums pt-1 border-t border-slate-200 dark:border-navy-800">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono tabular-nums pt-1.5 border-t border-slate-200 dark:border-navy-800">
                 <div>
                   <span className="block text-[10px] font-sans text-slate-500 dark:text-slate-400">
                     {isEs ? 'Amanecer' : 'Sunrise'}
@@ -660,14 +662,14 @@ const WeatherForecastModal: React.FC<WeatherForecastModalProps> = ({
                 />
 
                 {horizonTideExtremes.length > 0 && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
                     {horizonTideExtremes.slice(0, horizon === 24 ? 4 : horizon === 48 ? 8 : 12).map((ex, idx) => {
                       const slot = formatLocalSlotLabel(ex.time, language);
                       const isHigh = ex.type === 'high';
                       return (
                         <div
                           key={`${ex.time}-${idx}`}
-                          className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-md px-2.5 py-2 flex items-center justify-between gap-2"
+                          className="bg-white dark:bg-navy-900 border border-slate-200 dark:border-navy-800 rounded-md px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center justify-between gap-1.5 min-w-0"
                         >
                           <div>
                             <span
@@ -870,6 +872,8 @@ const WeatherForecastModal: React.FC<WeatherForecastModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default WeatherForecastModal;
